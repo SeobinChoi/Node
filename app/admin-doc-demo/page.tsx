@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { FlowShell } from "@/components/project/flow/FlowShell";
 import type { Metadata } from "next";
 import { PublicServiceDemoClient } from "@/components/project/PublicServiceDemoClient";
 
@@ -8,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminDocDemoPage() {
-  return <PublicServiceDemoClient variant="adminDoc" />;
+  return <Suspense fallback={<p>업무 화면 준비 중</p>}><FlowShell step={3}><PublicServiceDemoClient variant="adminDoc" /></FlowShell></Suspense>;
 }

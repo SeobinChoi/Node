@@ -48,6 +48,8 @@ export function evaluateOpsRadar({ tasks, today }: { tasks: DemoTask[]; today: s
   const bottlenecks: BottleneckReason[] = evaluated
     .filter((task) => task.status === "delayed" || task.status === "approval_wait")
     .filter((task) => task.downstreamIds.length > 0)
+    .sort((a, b) => b.downstreamIds.length - a.downstreamIds.length ||
+      a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id, "en"))
     .map((task) => ({
       taskId: task.id,
       impactCount: task.downstreamIds.length,

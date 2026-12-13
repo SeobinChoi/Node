@@ -31,6 +31,9 @@ const snapshotSchema = z.object({
   }
 
   const byId = new Map(snapshot.tasks.map((task) => [task.id, task]));
+  if (snapshot.tasks.some(task => task.state === "completed" && task.dependencies.some(id => byId.get(id)?.state !== "completed"))) {
+    context.addIssue({code:"custom", message:"선행 업무를 먼저 완료하세요."});
+  }
   const done = new Set<string>();
   const visiting = new Set<string>();
   const cyclic = (id: string): boolean => {

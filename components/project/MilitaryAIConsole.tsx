@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ProjectReview } from "./ProjectReview";
+import { useMemo, useRef, useState } from "react";
 import {
     AlertTriangle,
     ClipboardCheck,
@@ -315,7 +316,16 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
     const ActiveIcon = activeConfig.icon;
     const flags = [...(result?.securityFlags ?? []), ...(result?.localFlags ?? [])];
 
+    const revision = useRef(0);
+    const submission = useRef("");
+    const invalidate = () => {
+        revision.current += 1;
+        setSavedNodeId(null);
+        setResult(null);
+    };
+
     const setField = (key: string, value: string) => {
+        invalidate();
         setFields((current) => ({ ...current, [key]: value }));
     };
 
@@ -326,6 +336,8 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
             return;
         }
 
+        invalidate();
+        const version = revision.current;
         setIsLoading(true);
         try {
             const res = await fetch(activeConfig.endpoint, {
@@ -337,6 +349,8 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
             if (!res.ok) {
                 throw new Error(data.error || "Generation failed");
             }
+            if (version !== revision.current) return;
+            submission.current = crypto.randomUUID();
             setResult(data);
             setSavedNodeId(null);
             toast.success("AI output generated");
@@ -363,6 +377,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
         const description = firstText(result.generated, ["summary", "safeRewrite", "draft"]).slice(0, 1000);
         const contentMarkdown = generatedToMarkdown(activeConfig.label, result.generated, flags);
 
+        const version=revision.current;
         setIsSavingNode(true);
         try {
             const createRes = await fetch(`/api/projects/${projectId}/nodes`, {
@@ -373,7 +388,8 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
                     description,
                     type: "TASK",
                     manualStatus: "TODO",
-                    priority: flags.some((flag) => flag.severity === "high") ? 2 : 3,
+                    submissionId: submission.current,
+                    initialPage: contentMarkdown + "\n\n## Source\n\n" + sourceText.trim(),
                     phase: "Military AI",
                 }),
             });
@@ -387,16 +403,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
                 throw new Error("Node was created without an id");
             }
 
-            const pageRes = await fetch(`/api/nodes/${nodeId}/page`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ contentMarkdown }),
-            });
-            if (!pageRes.ok) {
-                const pageError = await pageRes.json();
-                throw new Error(pageError.error || "Node created, but page save failed");
-            }
-
+            if(version !== revision.current) return;
             setSavedNodeId(nodeId);
             toast.success("Saved as project node");
         } catch (error) {
@@ -407,6 +414,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
     };
 
     const handleReset = () => {
+        invalidate();
         setSourceText("");
         setResult(null);
         setSavedNodeId(null);
@@ -435,7 +443,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
                         <RotateCcw className="h-4 w-4" />
                         Reset
                     </Button>
-                    <Button variant="outline" onClick={handleSaveAsNode} disabled={!result?.generated || isSavingNode}>
+                    <Button variant="outline" onClick={handleSaveAsNode} disabled={!result?.generated || isSavingNode || !!savedNodeId || isLoading}>
                         {isSavingNode ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                         Save as node
                     </Button>
@@ -446,6 +454,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
                 </div>
             </div>
 
+            <ProjectReview key={projectId+(savedNodeId??"")} projectId={projectId} preferred={savedNodeId}/>
             <div className="grid gap-4 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
                 <Card className="rounded-lg">
                     <CardHeader>
@@ -454,7 +463,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
                     <CardContent className="space-y-4">
                         <div className="space-y-1.5">
                             <Label>Mode</Label>
-                            <Select value={activeTool} onValueChange={(value) => setActiveTool(value as ToolId)}>
+                            <Select value={activeTool} onValueChange={(value) => {invalidate();setActiveTool(value as ToolId);}}>
                                 <SelectTrigger className="w-full">
                                     <SelectValue />
                                 </SelectTrigger>
@@ -498,7 +507,7 @@ export function MilitaryAIConsole({ projectId }: MilitaryAIConsoleProps) {
                             <Label>{activeConfig.sourceLabel}</Label>
                             <Textarea
                                 value={sourceText}
-                                onChange={(e) => setSourceText(e.target.value)}
+                                onChange={(e) => {invalidate();setSourceText(e.target.value);}}
                                 placeholder={activeConfig.sourcePlaceholder}
                                 rows={14}
                                 className="min-h-[20rem] resize-y"

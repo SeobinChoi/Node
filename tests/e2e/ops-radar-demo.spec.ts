@@ -16,7 +16,7 @@ test("runs the no-login Ops Radar sample flow and safely resets", async ({ page 
     if (pathname.startsWith("/api/")) apiRequests.push(pathname);
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
 
   await expect(page.getByText("비식별 샘플 데이터")).toBeVisible();
   await expect(page.getByText("운영 시스템 연동 전 시연판")).toBeVisible();
@@ -41,7 +41,7 @@ test("runs the no-login Ops Radar sample flow and safely resets", async ({ page 
   await expect(page.getByTestId("ops-metric-delayed")).toContainText("1");
   await expect(page.getByTestId("ops-task-checklist")).toContainText("지연");
   await expect(page.getByTestId("ops-radar-detail")).toContainText("점검표 제출");
-  await expect(page.getByRole("button", { name: "안전 통제 승인 완료 처리" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "안전 통제 승인 모의 승인 처리" })).toBeDisabled();
   await page.getByTestId("ops-mobile-node-vehicle").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("ops-radar-detail")).toContainText("장비 점검 결과 확인");
@@ -53,7 +53,7 @@ test("runs the no-login Ops Radar sample flow and safely resets", async ({ page 
   await expect(page.getByTestId("ops-task-approval")).toContainText("승인 대기");
   await expect(page.getByTestId("ops-metric-highRisk")).toContainText("2");
   await expect(page.getByTestId("ops-metric-delayed")).toContainText("0");
-  await page.getByRole("button", { name: "안전 통제 승인 완료 처리" }).click();
+  await page.getByRole("button", { name: "안전 통제 승인 모의 승인 처리" }).click();
   await expect(page.getByTestId("ops-task-approval")).toContainText("완료");
   await expect(page.getByTestId("ops-task-night")).toContainText("진행 가능");
   await page.getByRole("button", { name: "보고문 복사" }).click();
@@ -62,6 +62,7 @@ test("runs the no-login Ops Radar sample flow and safely resets", async ({ page 
   await page.getByRole("button", { name: "CSV 다운로드" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("ops-radar-demo.csv");
+  page.once("dialog", d => d.accept());
   await page.getByRole("button", { name: "시연 초기화" }).click();
   await expect(page.getByText("평가 전", { exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -81,7 +82,7 @@ test("offers a selectable manual report when browser copy is denied", async ({ p
     });
   });
 
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await page.getByRole("button", { name: "보고문 복사" }).click();
 
@@ -97,7 +98,7 @@ test("offers a selectable manual report when browser copy is denied", async ({ p
 
 test("keeps the desktop dependency graph readable and keyboard operable", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
 
   const vehicleNode = page.getByTestId("rf__node-vehicle");
@@ -161,7 +162,7 @@ test("keeps the desktop dependency graph readable and keyboard operable", async 
 
 test("switches the situation scenario and resets the whole analysis", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await expect(page.getByTestId("ops-metric-highRisk")).toContainText("3");
   await expect(page.getByTestId("ops-radar-detail")).toContainText("점검표 제출");
@@ -189,7 +190,7 @@ test("switches the situation scenario and resets the whole analysis", async ({ p
 
 test("re-evaluates the graph when the operator edits the current task", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await expect(page.getByTestId("ops-metric-delayed")).toContainText("1");
 
@@ -211,12 +212,14 @@ test("re-evaluates the graph when the operator edits the current task", async ({
 
   await page.getByTestId("ops-edit-risk").selectOption("low");
   await expect(page.getByTestId("ops-metric-highRisk")).toContainText("2");
+  await expect(page.getByTestId("ops-edit-state").locator('option[value="completed"]')).toBeDisabled();
+  await page.getByTestId("ops-edit-dependency-vehicle").uncheck();
   await page.getByTestId("ops-edit-state").selectOption("completed");
   await expect(page.getByTestId("ops-task-checklist")).toContainText("완료");
 });
 
 test("report document type changes its preview before generation", async ({ page }) => {
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await expect(page.getByTestId("ops-document-preview")).toContainText("지휘 판단");
   await page.getByTestId("ops-document-type").selectOption("action");
@@ -246,7 +249,7 @@ test("generates the selected report type from the current source and labels the 
   });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await expect(page.getByTestId("ops-ai-warning")).toContainText("비식별 합성 데이터");
 
@@ -293,7 +296,7 @@ test("restarts typing when Ops Radar regenerates identical Gemini text", async (
     model: "gemini-test",
   };
   await page.route("**/api/demo/generate", (route) => route.fulfill({ json: { ok: true, result } }));
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await page.getByTestId("ops-generate-document").click();
   await page.getByRole("button", { name: "결과 바로 보기" }).click();
@@ -328,7 +331,7 @@ test("marks deterministic fallback output and surfaces generation failures", asy
   });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
 
   await page.getByTestId("ops-generate-document").click();
@@ -343,7 +346,7 @@ test("marks deterministic fallback output and surfaces generation failures", asy
 
 test("keeps the mobile relationship cards synchronized with scenarios and edits", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
 
   const mobileCards = page.locator('[data-testid^="ops-mobile-node-"]');
   await expect(mobileCards).toHaveCount(7);
@@ -369,27 +372,22 @@ test("keeps the mobile relationship cards synchronized with scenarios and edits"
 });
 
 test("adds, saves, reloads, and deletes an editable task without allowing cycles", async ({ page }) => {
-  let savedSource = "";
-  await page.route("**/api/demo/artifacts**", async (route) => {
-    if (route.request().method() === "POST") {
-      savedSource = route.request().postDataJSON().sourceText;
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, artifact: { id: "saved-1", createdAt: "2026-09-10T00:00:00.000Z" } }) });
-      return;
-    }
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, artifacts: [{ id: "saved-1", createdAt: "2026-09-10T00:00:00.000Z", sourceText: savedSource }] }) });
-  });
+  const shared: string[] = [];
+  page.on("request", r => { if (r.url().includes("/api/demo/artifacts")) shared.push(r.url()); });
+  page.on("dialog", dialog => dialog.accept());
 
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByTestId("ops-add-task").click();
   await page.getByTestId("ops-edit-title").fill("추가 정비 과업");
   await expect(page.getByRole("button", { name: "추가 정비 과업", exact: true })).toBeVisible();
   await page.getByTestId("ops-save-scenario").click();
-  await expect(page.getByTestId("ops-storage-status")).toContainText("DB에 저장");
+  await expect(page.getByTestId("ops-storage-status")).toContainText("탭에 저장");
 
   await page.reload();
   await page.getByTestId("ops-refresh-scenarios").click();
   await expect(page.getByTestId("ops-storage-status")).toContainText("1개 저장본");
   await page.getByTestId("ops-load-scenario").click();
+  expect(shared).toEqual([]);
   await expect(page.getByRole("button", { name: "추가 정비 과업", exact: true })).toBeVisible();
 
   await page.getByTestId("ops-edit-task").selectOption({ label: "추가 정비 과업" });
@@ -400,7 +398,7 @@ test("adds, saves, reloads, and deletes an editable task without allowing cycles
 });
 
 test("downloads a real HWPX report", async ({ page }) => {
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("ops-hwpx-download").click();
@@ -415,7 +413,7 @@ test("compares, adopts, exports and restores both alternatives without remote wr
   const writes: string[] = [];
   page.on("request", r => { if (r.method() === "POST") writes.push(r.url()); });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await page.locator('[data-tour-action="evaluate"]').click();
   const panel = page.locator("#ops-review");
   await page.getByTestId("ops-action-checklist").click();

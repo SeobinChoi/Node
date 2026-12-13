@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
 import {
     generateMilitaryAIJson,
     scanMilitarySensitiveContent,
@@ -45,26 +43,6 @@ export interface PublicDemoResult {
     model: string;
     generatedKeys: string[];
     securityFlagCount: number;
-}
-
-interface DemoArtifactRow {
-    id: string;
-    service: string;
-    title: string;
-    summary: string;
-    markdown: string;
-    sourceText?: string;
-    createdAt: Date | string;
-}
-
-export interface DemoArtifactSummary {
-    id: string;
-    service: string;
-    title: string;
-    summary: string;
-    markdown: string;
-    sourceText?: string;
-    createdAt: string;
 }
 
 const DEMO_PROJECT_NAME = "Node 공개 시연 업무지원 플랫폼";
@@ -655,112 +633,4 @@ export async function generatePublicDemoResult({
         ...partial,
         markdown: markdownFromResult(service, partial),
     };
-}
-
-let demoTableReady = false;
-
-async function ensureDemoArtifactTable() {
-    if (demoTableReady) return;
-
-    await prisma.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS public_demo_artifacts (
-            id TEXT PRIMARY KEY,
-            service TEXT NOT NULL,
-            title TEXT NOT NULL,
-            summary TEXT NOT NULL,
-            source_text TEXT NOT NULL,
-            result_json JSONB NOT NULL,
-            markdown TEXT NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
-    `);
-    await prisma.$executeRawUnsafe(`
-        CREATE INDEX IF NOT EXISTS public_demo_artifacts_service_created_at_idx
-        ON public_demo_artifacts (service, created_at DESC)
-    `);
-
-    demoTableReady = true;
-}
-
-export async function saveDemoArtifact({
-    artifactId,
-    service,
-    sourceText,
-    result,
-}: {
-    artifactId?: string;
-    service: PublicDemoService;
-    sourceText: string;
-    result: Pick<PublicDemoResult, "title" | "summary" | "markdown">;
-}): Promise<DemoArtifactSummary> {
-    await ensureDemoArtifactTable();
-    const id = artifactId ?? randomUUID();
-    const resultJson = JSON.stringify(result);
-
-    await prisma.$executeRaw`
-        INSERT INTO public_demo_artifacts (id, service, title, summary, source_text, result_json, markdown)
-        VALUES (${id}, ${service}, ${result.title}, ${result.summary}, ${sourceText}, CAST(${resultJson} AS jsonb), ${result.markdown})
-        ON CONFLICT (id) DO UPDATE SET
-            service = EXCLUDED.service,
-            title = EXCLUDED.title,
-            summary = EXCLUDED.summary,
-            source_text = EXCLUDED.source_text,
-            result_json = EXCLUDED.result_json,
-            markdown = EXCLUDED.markdown,
-            created_at = NOW()
-    `;
-    await prisma.$executeRaw`
-        DELETE FROM public_demo_artifacts
-        WHERE service = ${service} AND id NOT IN (
-            SELECT id FROM public_demo_artifacts
-            WHERE service = ${service}
-            ORDER BY created_at DESC
-            LIMIT 100
-        )
-    `;
-
-    return {
-        id,
-        service,
-        title: result.title,
-        summary: result.summary,
-        markdown: result.markdown,
-        createdAt: new Date().toISOString(),
-    };
-}
-
-export async function listDemoArtifacts(service?: PublicDemoService, limit = 8): Promise<DemoArtifactSummary[]> {
-    const boundedLimit = Math.min(Math.max(limit, 1), 20);
-    const blockedTitle = "AI response parsing failed";
-    const rows = service
-        ? await prisma.$queryRaw<DemoArtifactRow[]>`
-            SELECT id, service, title, summary, markdown, source_text AS "sourceText", created_at AS "createdAt"
-            FROM public_demo_artifacts
-            WHERE service = ${service} AND title <> ${blockedTitle}
-            ORDER BY created_at DESC
-            LIMIT ${boundedLimit}
-        `
-        : await prisma.$queryRaw<DemoArtifactRow[]>`
-            SELECT id, service, title, summary, markdown, source_text AS "sourceText", created_at AS "createdAt"
-            FROM public_demo_artifacts
-            WHERE title <> ${blockedTitle}
-            ORDER BY created_at DESC
-            LIMIT ${boundedLimit}
-        `;
-
-    return rows.map((row) => {
-        const createdAt = row.createdAt instanceof Date
-            ? row.createdAt.toISOString()
-            : new Date(row.createdAt).toISOString();
-
-        return {
-            id: row.id,
-            service: row.service,
-            title: row.title,
-            summary: row.summary,
-            markdown: row.markdown,
-            ...(service === "opsRadar" && row.service === "opsRadar" ? { sourceText: row.sourceText } : {}),
-            createdAt,
-        };
-    });
 }

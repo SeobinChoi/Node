@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { requireAuth } from "@/lib/utils/auth";
@@ -10,6 +11,8 @@ import { z } from "zod";
 import { NodeType, ManualStatus } from "@/types";
 
 const CreateNodeSchema = z.object({
+  submissionId: z.string().uuid().optional(),
+  initialPage: z.string().min(1).max(80000).optional(),
   title: z.string().min(1).max(200),
   description: z.string().optional().nullable(),
   type: z.nativeEnum(NodeType).default(NodeType.TASK),
@@ -66,6 +69,23 @@ export async function POST(
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
+    // Scope retries to one project and author. A reused key cannot replace a previous submission.
+    const stableId = validated.submissionId
+      ? "submission_" + createHash("sha256").update(JSON.stringify([projectId,user.id,validated.submissionId])).digest("hex").slice(0,40)
+      : undefined;
+    const digest = stableId ? createHash("sha256").update(JSON.stringify(validated)).digest("hex") : undefined;
+    const replay = async () => {
+      if(!stableId) return;
+      const existing=await prisma.node.findFirst({where:{id:stableId,projectId},select:{id:true}});
+      if(!existing)return;
+      const log=await prisma.activityLog.findFirst({where:{projectId,entityId:stableId,userId:user.id,action:"CREATE_NODE"},select:{details:true}});
+      return (log?.details as {digest?:string}|null)?.digest===digest
+        ? NextResponse.json({id:existing.id,replayed:true})
+        : NextResponse.json({error:"This submission key already identifies another version."},{status:409});
+    };
+    const previous=await replay();
+    if(previous)return previous;
+
     // Check if organization has reached node limit
     try {
       await assertWithinNodeLimit(project.orgId);
@@ -109,6 +129,7 @@ export async function POST(
     const node = await prisma.$transaction(async (tx) => {
       const newNode = await tx.node.create({
         data: {
+          id: stableId,
           orgId: project.orgId,
           projectId,
           title: validated.title,
@@ -144,8 +165,24 @@ export async function POST(
         data: { nodeCount: { increment: 1 } },
       });
 
+      if(validated.initialPage) {
+        await tx.nodePage.create({data:{orgId:project.orgId, projectId, nodeId:newNode.id,
+          updatedByUserId:user.id, contentMarkdown:validated.initialPage}});
+      }
+      await createActivityLog({
+        orgId:project.orgId, projectId, userId:user.id, action:"CREATE_NODE",
+        entityType:"NODE",entityId:newNode.id,
+        details:{title:newNode.title,type:newNode.type,...(digest?{digest}:{}),hasPage:!!validated.initialPage},
+      },tx);
       return newNode;
+    }).catch(async error=>{
+      if(stableId && error?.code==="P2002"){
+        const retry=await replay();
+        if(retry)return retry;
+      }
+      throw error;
     });
+    if(node instanceof NextResponse)return node;
 
     // Trigger assignment notifications
     await triggerNodeAssignmentNotifications({
@@ -155,19 +192,6 @@ export async function POST(
       ownerIds: validated.ownerIds || (ownerId ? [ownerId] : []),
       teamIds: validated.teamIds || (teamId ? [teamId] : []),
       isNew: true,
-    });
-
-    // Log activity
-    await createActivityLog({
-      projectId,
-      userId: user.id,
-      action: "CREATE_NODE",
-      entityType: "NODE",
-      entityId: node.id,
-      details: {
-        title: node.title,
-        type: node.type,
-      },
     });
 
     return NextResponse.json(

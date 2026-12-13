@@ -34,7 +34,7 @@ test("military AI project routes redirect unauthenticated users to login", async
 
 test("public military AI demo generates output and saves a node", async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
 
   await expect(page.getByRole("heading", { name: "문서지원 통합" })).toBeVisible();
   await page.getByRole("button", { name: "문서 초안 작성" }).click();
@@ -42,19 +42,19 @@ test("public military AI demo generates output and saves a node", async ({ page 
   await expect(page.getByRole("heading", { name: "후속조치" })).toBeVisible();
 
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByTestId("saved-node-panel")).toContainText("공개 데모 저장소");
-  await expect(page.getByTestId("saved-node-panel")).toContainText("DB 저장");
+  await expect(page.getByTestId("saved-node-panel")).toContainText("현재 탭");
+  await expect(page.getByTestId("saved-node-panel")).toContainText("임시 저장");
 });
 
 test("public service demos load and respond to sample-data actions", async ({ page }) => {
-  await page.goto("/ops-radar-demo");
+  await page.goto("/ops-radar-demo?tools=1");
   await expect(page.getByRole("main").getByRole("heading", { name: "작전 과업 병목관리" })).toBeVisible();
   await page.getByRole("button", { name: "업무 평가 실행" }).click();
   await expect(page.getByTestId("ops-radar-detail")).toBeVisible();
 
   const demos = [
-    { path: "/admin-doc-demo", heading: "행정문서 작성지원", action: "초안 작성" },
-    { path: "/after-action-demo", heading: "사후조치 주간요약", action: "요약 생성" },
+    { path: "/admin-doc-demo?tools=1", heading: "행정문서 작성지원", action: "초안 작성" },
+    { path: "/after-action-demo?tools=1", heading: "사후조치 주간요약", action: "요약 생성" },
   ];
 
   for (const demo of demos) {
@@ -70,9 +70,9 @@ test("public service demos load and respond to sample-data actions", async ({ pa
 
 test("public document modes load three distinct selectable examples", async ({ page }) => {
   const demos = [
-    { path: "/military-ai-demo", nextMode: "회의", textarea: "메모" },
-    { path: "/admin-doc-demo", nextMode: "결재요지", textarea: "초안 작성 메모" },
-    { path: "/after-action-demo", nextMode: "주간", textarea: "회의·훈련 메모" },
+    { path: "/military-ai-demo?tools=1", nextMode: "회의", textarea: "메모" },
+    { path: "/admin-doc-demo?tools=1", nextMode: "결재요지", textarea: "초안 작성 메모" },
+    { path: "/after-action-demo?tools=1", nextMode: "주간", textarea: "회의·훈련 메모" },
   ];
 
   for (const demo of demos) {
@@ -92,7 +92,7 @@ test("public document modes load three distinct selectable examples", async ({ p
 });
 
 test("document mode buttons change the actual working UI", async ({ page }) => {
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "회의", exact: true }).click();
   await expect(page.getByTestId("military-mode-description")).toContainText("결정");
   await expect(page.getByRole("button", { name: "회의록 요약" })).toBeVisible();
@@ -100,7 +100,7 @@ test("document mode buttons change the actual working UI", async ({ page }) => {
   await expect(page.getByTestId("military-mode-description")).toContainText("마스킹");
   await expect(page.getByRole("button", { name: "보안 검토" })).toBeVisible();
 
-  await page.goto("/admin-doc-demo");
+  await page.goto("/admin-doc-demo?tools=1");
   await page.getByRole("button", { name: "작성안내" }).click();
   await expect(page.getByTestId("admin-guide-panel")).toBeVisible();
   await page.getByRole("button", { name: "결재요지" }).click();
@@ -108,7 +108,7 @@ test("document mode buttons change the actual working UI", async ({ page }) => {
   await page.getByRole("button", { name: "나의 임시문서" }).click();
   await expect(page.getByTestId("admin-drafts-panel")).toBeVisible();
 
-  await page.goto("/after-action-demo");
+  await page.goto("/after-action-demo?tools=1");
   await page.getByRole("button", { name: "주간", exact: true }).click();
   await expect(page.getByTestId("after-action-mode-description")).toContainText("차주");
   await page.getByRole("button", { name: "조치", exact: true }).click();
@@ -117,7 +117,7 @@ test("document mode buttons change the actual working UI", async ({ page }) => {
 
 test("interactive public demo controls do not overflow on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ["/military-ai-demo", "/ops-radar-demo", "/admin-doc-demo", "/after-action-demo"]) {
+  for (const path of ["/military-ai-demo?tools=1", "/ops-radar-demo?tools=1", "/admin-doc-demo?tools=1", "/after-action-demo?tools=1"]) {
     await page.goto(path);
     const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
     expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
@@ -155,7 +155,7 @@ test("tutorial requires real controls and shows AI generation before advancing",
     });
   });
 
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "시작", exact: true }).click();
   const meetingAction = page.locator('[data-tour-action="meetingSummary"]');
   await expect(page.getByText("화면 1/4 · 단계 1/4")).toBeVisible();
@@ -211,17 +211,17 @@ test("tutorial requires real controls and shows AI generation before advancing",
   expect(mutatingRequests).toEqual(["POST /api/demo/generate"]);
 
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
-  await expect(page).toHaveURL(/\/ops-radar-demo$/);
+  await expect(page).toHaveURL(/\/ops-radar-demo\?tools=1$/);
   await expect(page.getByText("화면 2/4 · 단계 1/2")).toBeVisible();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
   await expect(page.getByText("화면 2/4 · 단계 2/2")).toBeVisible();
   await page.locator('[data-tour-action="evaluate"]').click();
-  await expect(page).toHaveURL(/\/admin-doc-demo$/);
+  await expect(page).toHaveURL(/\/admin-doc-demo\?tools=1$/);
   await expect(page.getByText("화면 3/4 · 단계 1/2")).toBeVisible();
   await page.locator('[data-tour-action="approval"]').click();
   await expect(page.getByText("화면 3/4 · 단계 2/2")).toBeVisible();
   await page.locator('[data-tour-action="security"]').click();
-  await expect(page).toHaveURL(/\/after-action-demo$/);
+  await expect(page).toHaveURL(/\/after-action-demo\?tools=1$/);
   await expect(page.getByText("화면 4/4 · 단계 1/2")).toBeVisible();
   await page.locator('[data-tour-action="weekly"]').click();
   await expect(page.getByText("화면 4/4 · 단계 2/2")).toBeVisible();
@@ -240,7 +240,7 @@ test("tutorial skip avoids the AI request", async ({ browser }) => {
     requests += 1;
     await route.abort();
   });
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "시작", exact: true }).click();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
@@ -263,7 +263,7 @@ test("interrupted manual generation never repeats without another click", async 
     await route.abort().catch(() => undefined);
   });
 
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "시작", exact: true }).click();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
@@ -289,7 +289,7 @@ test("failed manual tutorial generation keeps an exact-fixture retry", async ({ 
     await route.fulfill({ json: { ok: true, result: { ...safeExample.baselineResult, markdown: "# retry", model: "curated-sample-fallback", security: [], metrics: [], workItems: [] } } });
   });
 
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "시작", exact: true }).click();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
   await page.getByRole("button", { name: "넘어가기", exact: true }).click();
@@ -327,7 +327,7 @@ test("military security result preserves every generated section", async ({ page
     });
   });
 
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "보안", exact: true }).click();
   await page.getByRole("button", { name: "보안 검토", exact: true }).click();
   await page.getByRole("button", { name: "결과 바로 보기" }).click();
@@ -347,7 +347,7 @@ test("Gemini output types progressively and can be revealed immediately", async 
     model: "gemini-test",
   };
   await page.route("**/api/demo/generate", (route) => route.fulfill({ json: { ok: true, result } }));
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "문서 초안 작성" }).click();
   const panel = page.getByTestId("military-result-panel");
   await expect(panel).toBeVisible();
@@ -367,7 +367,7 @@ test("reduced motion shows Gemini output immediately", async ({ page }) => {
   };
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/demo/generate", (route) => route.fulfill({ json: { ok: true, result } }));
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "문서 초안 작성" }).click();
   await expect(page.getByTestId("military-result-panel")).toContainText(result.summary);
   await expect(page.getByRole("button", { name: "결과 바로 보기" })).toHaveCount(0);
@@ -386,7 +386,7 @@ test("non-Gemini fallback output appears immediately without typing controls", a
     model: "curated-sample-fallback",
   };
   await page.route("**/api/demo/generate", (route) => route.fulfill({ json: { ok: true, result } }));
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   await page.getByRole("button", { name: "문서 초안 작성" }).click();
   await expect(page.getByTestId("military-result-panel")).toContainText(result.summary);
   await expect(page.getByRole("button", { name: "결과 바로 보기" })).toHaveCount(0);
@@ -406,7 +406,7 @@ test("invalidating input disables stale persistence and derived panels", async (
   };
   await page.route("**/api/demo/generate", (route) => route.fulfill({ json: { ok: true, result } }));
 
-  await page.goto("/admin-doc-demo");
+  await page.goto("/admin-doc-demo?tools=1");
   const secondary = page.getByRole("button", { name: "요지 복사" });
   await expect(secondary).toBeDisabled();
   await page.getByRole("button", { name: "초안 작성" }).click();
@@ -416,7 +416,7 @@ test("invalidating input disables stale persistence and derived panels", async (
   await expect(secondary).toBeDisabled();
   await expect(page.getByText("STALE TASK")).toHaveCount(0);
 
-  await page.goto("/military-ai-demo");
+  await page.goto("/military-ai-demo?tools=1");
   const save = page.getByRole("button", { name: "Save" });
   await expect(save).toBeDisabled();
   await page.getByRole("button", { name: "문서 초안 작성" }).click();
@@ -446,7 +446,7 @@ test("editing source clears output and discards a stale generation response", as
     });
   });
 
-  await page.goto("/admin-doc-demo");
+  await page.goto("/admin-doc-demo?tools=1");
   await expect(page.getByTestId("demo-result-panel")).toBeHidden();
   await page.getByRole("button", { name: "초안 작성" }).click();
   await page.getByLabel("초안 작성 메모").fill("새로운 사용자 입력");
@@ -478,7 +478,7 @@ test("public demos do not initialize an authentication session", async ({ page }
     if (new URL(request.url()).pathname === "/api/auth/session") authSessionRequests.push(request.url());
   });
 
-  for (const path of ["/ops-radar-demo", "/military-ai-demo", "/admin-doc-demo", "/after-action-demo", "/report-mock"]) {
+  for (const path of ["/ops-radar-demo?tools=1", "/military-ai-demo?tools=1", "/admin-doc-demo?tools=1", "/after-action-demo?tools=1", "/report-mock"]) {
     const response = await page.goto(path);
     expect(response?.ok()).toBe(true);
     await page.waitForTimeout(250);

@@ -181,7 +181,7 @@ export function PublicDemoTour({ currentPage }: { currentPage: PublicDemoTourPag
       if (page.id !== currentPage) {
         const nextState = { status: "active", pageIndex, stepIndex, direction, aiGenerated, aiGenerationComplete } as const;
         writeState(nextState);
-        window.location.assign(page.href);
+        window.location.assign(page.href + "?tools=1");
         return;
       }
 

@@ -130,3 +130,5 @@
 - [x] Demonstrate one real public Gemini-generation path in the tutorial using only the exact synthetic catalog fixture.
 - [x] Replace automatic tutorial clicks with highlighted manual controls, a non-mutating `넘어가기` path, and a visible spinning/glowing AI-generation state.
 - [x] Add December A/B comparison, review records and metric sources to the public demo, then verify production.
+
+- [ ] Integrate four public routes with tab-only storage, fix report priority, verify project persistence and release.

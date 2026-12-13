@@ -1,5 +1,7 @@
 "use client";
 
+import { readTab, writeTab } from "@/lib/demo/tab-storage";
+
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   AlertTriangle,
@@ -302,7 +304,7 @@ function payloadFromOutput(tool: DemoTool, output: DemoOutput, markdown: string)
     security: output.security,
     metrics: [
       { label: "AI 도구", value: "5", note: "공개 시연" },
-      { label: "저장", value: "DB", note: "실제 저장" },
+      { label: "저장", value: "탭", note: "닫으면 삭제" },
       { label: "보안", value: "검토", note: "자동 점검" },
     ],
     workItems: output.actions.slice(0, 4).map((action, index) => ({
@@ -357,8 +359,8 @@ function nodeFromArtifact(artifact: SavedDemoArtifact): SavedNode {
   return {
     id: `DEMO-${artifact.id.slice(0, 8).toUpperCase()}`,
     title: artifact.title,
-    owner: "공개 데모 저장소",
-    status: "DB 저장",
+    owner: "현재 탭",
+    status: "임시 저장",
     body: artifact.markdown,
   };
 }
@@ -497,28 +499,20 @@ export function MilitaryAIDemoClient() {
   const ActiveIcon = activeTool.icon;
   const selectedNode = savedNodes.find((node) => node.id === selectedNodeId) ?? savedNodes[0];
 
+  const storageKey = "militaryAi";
   useEffect(() => {
-    let mounted = true;
-
-    async function loadSavedArtifacts() {
-      try {
-        const response = await fetch("/api/demo/artifacts?service=militaryAi&limit=6");
-        const body = await response.json();
-        if (!mounted || !response.ok || !Array.isArray(body.artifacts)) return;
-
-        const artifactNodes = body.artifacts.map(nodeFromArtifact);
-        setSavedNodes([...artifactNodes, ...baseNodes]);
-        if (artifactNodes[0]) setSelectedNodeId(artifactNodes[0].id);
-      } catch {
-        if (mounted) setError("저장된 데모 노드를 불러오지 못했습니다.");
-      }
-    }
-
-    loadSavedArtifacts();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    const saved = readTab<SavedDemoArtifact[]>(storageKey, []);
+    const nodes = saved.map(nodeFromArtifact);
+    setSavedNodes([...nodes, ...baseNodes]);
+    if (nodes.length) setSelectedNodeId(nodes[0].id);
+    const last=readTab(storageKey+":active",{toolId:"adminDocument",id:defaultExample.id});
+    const active=tools.find(t=>t.id===last.toolId)??tools[0];
+    const options=examplesForTool(active.id);
+    const item=options.find(e=>e.id===last.id)??options[0];
+    setActiveToolId(active.id);
+    setSelectedExampleId(item.id);
+    setSourceText(readTab(storageKey+":draft:"+item.id,item.sourceText));
+  }, [storageKey]);
 
   const clearResult = () => {
     requestVersion.current += 1;
@@ -531,22 +525,25 @@ export function MilitaryAIDemoClient() {
     if (toolId === activeToolId) return;
     const example = examplesForTool(toolId)[0];
     clearResult();
+    writeTab(storageKey+":active",{toolId,id:example.id});
     setActiveToolId(toolId);
     setSelectedExampleId(example.id);
-    setSourceText(example.sourceText);
+    setSourceText(readTab(storageKey + ":draft:" + example.id, example.sourceText));
   };
 
   const selectExample = (exampleId: string) => {
     const example = activeExamples.find((item) => item.id === exampleId);
     if (!example) return;
+    writeTab(storageKey+":active",{toolId:activeToolId,id:example.id});
     clearResult();
     setSelectedExampleId(example.id);
-    setSourceText(example.sourceText);
+    setSourceText(readTab(storageKey + ":draft:" + example.id, example.sourceText));
   };
 
   const editSource = (value: string) => {
     clearResult();
     setSourceText(value);
+    if (!writeTab(storageKey + ":draft:" + selectedExampleId, value)) setError("이 탭에 초안을 저장하지 못했습니다. 이동하기 전에 복사하세요.");
   };
 
   const generate = async (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -600,6 +597,15 @@ export function MilitaryAIDemoClient() {
     }
   };
 
+  const manageNode = (rename:boolean) => {
+    const title=rename?prompt("저장본 이름",selectedNode.title)?.trim().slice(0,90):"";
+    if(rename?!title:!confirm("이 저장본을 삭제할까요?"))return;
+    const items=readTab<SavedDemoArtifact[]>(storageKey,[]).flatMap(a=>nodeFromArtifact(a).id!==selectedNodeId?[a]:title?[{...a,title}]:[]);
+    if(!writeTab(storageKey,items))return setError("저장 공간을 확인하세요.");
+    setSavedNodes([...items.map(nodeFromArtifact),...baseNodes]);
+    if(!rename)setSelectedNodeId(baseNodes[0].id);
+  };
+
   const saveAsNode = async () => {
     if (pendingAction || !hasResult) return;
 
@@ -607,20 +613,10 @@ export function MilitaryAIDemoClient() {
     setPendingAction("save");
 
     try {
-      const response = await fetch("/api/demo/artifacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          service: "militaryAi",
-          sourceText: sourceText || defaultSource,
-          result: lastPayload,
-        }),
-      });
-      const body = await response.json();
-      if (!response.ok || !body.artifact) {
-        throw new Error(body.error || "저장에 실패했습니다.");
-      }
-      const nextNode = nodeFromArtifact(body.artifact);
+      const artifact = { id: crypto.randomUUID(), service: "militaryAi", title: lastPayload.title,
+        summary: lastPayload.summary, markdown: generatedMarkdown, createdAt: new Date().toISOString() };
+      if (!writeTab(storageKey, [artifact, ...readTab<SavedDemoArtifact[]>(storageKey, [])])) throw new Error("이 탭에 저장할 공간이 부족합니다.");
+      const nextNode = nodeFromArtifact(artifact);
       setSavedNodes((current) => [nextNode, ...current.filter((node) => node.id !== nextNode.id)]);
       setSelectedNodeId(nextNode.id);
       setCopied(false);
@@ -634,8 +630,11 @@ export function MilitaryAIDemoClient() {
   const reset = () => {
     if (pendingAction) return;
 
+    if(!confirm("기본 예시로 돌아가고 기본 예시의 초안을 초기화할까요?"))return;
+    writeTab(storageKey+":active",{toolId:"adminDocument",id:defaultExample.id});
     setActiveToolId("adminDocument");
     setSelectedExampleId(defaultExample.id);
+    writeTab(storageKey + ":draft:" + defaultExample.id, defaultSource);
     setSourceText(defaultSource);
     const resetOutput = makeOutput("adminDocument", defaultSource);
     const resetMarkdown = makeMarkdown(tools[0], resetOutput);
@@ -872,6 +871,9 @@ export function MilitaryAIDemoClient() {
                 </div>
                 <StatusBadge tone="bg-slate-100 text-slate-700">{selectedNode.status}</StatusBadge>
               </div>
+              {selectedNode.owner==="현재 탭"&&<div className="flex gap-3 py-2 text-sm text-blue-800">
+                <button onClick={()=>manageNode(true)}>이름 변경</button><button onClick={()=>manageNode(false)}>삭제</button>
+              </div>}
               <p className="mt-3 text-xs font-medium text-slate-500">{selectedNode.owner}</p>
               <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-950 p-3 text-xs leading-5 text-slate-100">
                 {selectedNode.body}

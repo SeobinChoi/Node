@@ -79,9 +79,9 @@ export function OpsRadarTaskEditor({
         </select>
       </div>
       <div>
-        <label className={labelClass} htmlFor="ops-edit-state">진행 상태</label>
-        <select id="ops-edit-state" data-testid="ops-edit-state" className={fieldClass} value={task.state} onChange={(event) => onChange(task.id, { state: event.target.value as TaskState })}>
-          {STATE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        <label className={labelClass} htmlFor="ops-edit-state">진행 상태{task.state==="approval_pending"?" · 조치 목록에서 모의 승인":""}</label>
+        <select disabled={task.state==="approval_pending"} id="ops-edit-state" data-testid="ops-edit-state" className={fieldClass} value={task.state} onChange={(event) => onChange(task.id, { state: event.target.value as TaskState })}>
+          {STATE_OPTIONS.map((option) => <option disabled={option.value==="completed" && task.dependencies.some(id=>!tasks.some(prior=>prior.id===id&&prior.state==="completed"))} key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       </div>
     </div>

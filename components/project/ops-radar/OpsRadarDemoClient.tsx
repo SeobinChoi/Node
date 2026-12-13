@@ -40,7 +40,13 @@ export function OpsRadarDemoClient() {
     setSelectedId(nextResult.bottlenecks[0]?.taskId ?? id);
   };
   const updateTask = (taskId: string, patch: Partial<DemoTask>) => {
-    setTasks((current) => current.map((task) => task.id === taskId ? { ...task, ...patch } : task));
+    if (patch.state && tasks.find(t => t.id === taskId)?.state === "approval_pending") return;
+    const next = tasks.map(task => task.id === taskId ? { ...task, ...patch } : task);
+    if (next.some(t => t.state === "completed" && t.dependencies.some(id => !next.some(prior => prior.id === id && prior.state === "completed")))) {
+      window.alert("완료한 업무의 선행 업무가 미완료입니다. 후속 업무를 먼저 재개하세요.");
+      return;
+    }
+    setTasks(next);
   };
   const addTask = () => {
     if (tasks.length >= 16) return;
@@ -55,6 +61,8 @@ export function OpsRadarDemoClient() {
     setSelectedId(remaining[0]?.id);
   };
   const startScenario = (nextScenarioId: string) => {
+    if (JSON.stringify(tasks) !== JSON.stringify(freshOpsRadarScenario(scenarioId)) &&
+      !confirm("현재 편집 내용을 초기화할까요? 저장한 상황은 유지됩니다.")) return;
     setReviewId(id => id + 1);
     setScenarioId(nextScenarioId);
     setTasks(freshOpsRadarScenario(nextScenarioId));
@@ -114,7 +122,7 @@ export function OpsRadarDemoClient() {
           {actionQueue.map((item) => <li key={item.taskId} className="rounded border border-slate-200 p-3">
             <p className="text-sm font-medium text-slate-900">{item.title}{evaluated && item.isBottleneck ? <span className="ml-2 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">병목</span> : null}</p>
             <p className="mt-1 text-xs text-slate-600">{item.owner} · {evaluated ? item.reason : "평가 전"}{evaluated && item.impactCount > 0 ? ` · 후속 ${item.impactCount}건` : ""}</p>
-            <button type="button" data-testid={`ops-action-${item.taskId}`} disabled={!evaluated || !item.canComplete} onClick={() => complete(item.taskId)} className="mt-2 rounded border border-blue-700 px-3 py-2 text-sm text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500">{item.title} 완료 처리</button>
+            <button type="button" data-testid={`ops-action-${item.taskId}`} disabled={!evaluated || !item.canComplete} onClick={() => complete(item.taskId)} className="mt-2 rounded border border-blue-700 px-3 py-2 text-sm text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500">{item.title} {tasks.find(t=>t.id===item.taskId)?.state==="approval_pending"?"모의 승인 처리":"완료 처리"}</button>
           </li>)}
         </ul>
       </section>

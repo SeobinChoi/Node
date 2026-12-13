@@ -39,9 +39,7 @@ export function buildOpsRadarActionQueue(result: EvaluationResult, limit = 4): O
   });
 
   const open = result.tasks.filter((task) => task.status !== "completed");
-  const bottlenecks = open
-    .filter((task) => bottleneckById.has(task.id))
-    .sort((a, b) => b.downstreamIds.length - a.downstreamIds.length);
+  const bottlenecks = result.bottlenecks.map(({ taskId }) => byId.get(taskId)!).filter(Boolean);
   const rest = open
     .filter((task) => !bottleneckById.has(task.id))
     .sort((a, b) => b.downstreamIds.length - a.downstreamIds.length || a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title));

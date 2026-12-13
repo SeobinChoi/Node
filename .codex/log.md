@@ -444,3 +444,10 @@
 - 2026-12-13: Fixed sibling key collision found by cycling all scenarios. Scoped comparison and report resets separately.
 - 2026-12-13: Production build, lint, tsc, 74 unit tests and 13 local Ops Radar browser tests passed. Verified four-scenario switch and mobile review flow.
 - 2026-12-13: Released 9f85a73 as dpl_FBdnzcsqLHeM9ZNE7MAJZXVvPbM1. Verified local public E2E 33/33, canonical URL all four scenarios, desktop/mobile choice and restore, source navigation and HWPX matching clipboard. No production DB writes in this validation.
+- 2026-12-13: Confirmed production review and remote baseline before integrating the four public tools. Preserve existing demo entry points.
+- 2026-12-13: Closed anonymous artifact route; moved individual tool saves into the current tab and selected a single ranked bottleneck for the summary and action list.
+- 2026-12-13: Four routes now open the meeting workspace, with existing independent tools at ?tools=1. Added case, draft, adoption and report state.
+- 2026-12-13: Legacy 33 browser tests passed before stricter completion checks. Added prerequisite validation, scenario management, edit persistence and candidate safeguards.
+- 2026-12-13: Added authenticated project submission retries and summary review versions using existing tables. No production migration.
+- 2026-12-13: Local representative case, isolated DB retry and approval test, and 80 unit tests passed. Updated outdated static checks for consolidated SQL, shared route map and single submission. Retired unreachable public storage helpers.
+- 2026-12-13: Final build, lint, 80 unit cases and updated product smoke passed. Starting Vercel preview against the linked project.

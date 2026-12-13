@@ -62,6 +62,7 @@ export function PublicDemoHeader({
         </div>
 
         <nav className="flex flex-wrap gap-1" aria-label="Public demos">
+          <a className="rounded bg-white px-3 py-1.5 text-sm font-semibold text-slate-900" href={routeLinks.find(l=>l.id===variant)?.href}>통합 업무로 돌아가기</a>
           <PublicDemoTour currentPage={variant} />
           {routeLinks.map((link) => {
             const isActive = link.id === variant;
@@ -72,7 +73,7 @@ export function PublicDemoHeader({
             return (
               <a
                 key={link.href}
-                href={link.href}
+                href={link.href + "?tools=1"}
                 className={`border px-3 py-1.5 text-[13px] font-medium transition ${className}`}
               >
                 {link.label}

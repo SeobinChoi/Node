@@ -1,5 +1,7 @@
 "use client";
 
+import { readTab, writeTab } from "@/lib/demo/tab-storage";
+
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Bell,
@@ -174,7 +176,7 @@ const demoConfigs: Record<PublicServiceDemoVariant, DemoConfig> = {
     evidence: [
       "사후검토, 회의록, 주간보고가 한 화면에 연결됨",
       "민감 실제 훈련명 없이 예시 일정과 부서명만 사용",
-      "저장 결과는 공개 데모 저장소에 보관되며 화면에서 다시 확인 가능",
+      "저장 결과는 현재 탭에 보관되며 화면에서 다시 확인 가능",
     ],
     savedTitle: "사후조치 묶음",
   },
@@ -248,27 +250,22 @@ function downloadMarkdown(filename: string, markdown: string) {
   URL.revokeObjectURL(url);
 }
 
-function SavedArtifactList({ artifacts }: { artifacts: SavedDemoArtifact[] }) {
-  if (artifacts.length === 0) {
-    return (
-      <p className="mt-3 text-xs leading-5 text-slate-500">
-        아직 저장된 결과가 없습니다. 생성 후 저장 버튼을 누르면 이 목록에 남습니다.
-      </p>
-    );
-  }
-
-  return (
-    <div className="mt-3 space-y-2">
-      {artifacts.slice(0, 3).map((artifact) => (
-        <div key={artifact.id} className="border border-slate-200 bg-white p-2">
-          <p className="truncate text-xs font-semibold text-slate-900">{artifact.title}</p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {new Date(artifact.createdAt).toLocaleString("ko-KR")}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
+function SavedArtifactList({ state }: { state: DemoState }) {
+  const items = state.savedArtifacts;
+  return <div className="mt-3 space-y-2 text-xs">
+    <button className="rounded bg-slate-800 px-3 py-2 text-white disabled:opacity-50" disabled={!state.hasResult || !!state.pendingAction} onClick={state.save}>현재 탭에 저장</button>
+    {items.map(item => <details key={item.id} className="border bg-white p-2">
+      <summary className="cursor-pointer break-all">{item.title} · {new Date(item.createdAt).toLocaleString("ko-KR")}</summary>
+      <pre className="my-3 whitespace-pre-wrap break-all font-sans">{item.markdown}</pre>
+      <button onClick={() => {
+        const title = window.prompt("저장본 이름", item.title)?.trim();
+        if (title) state.updateSaved(items.map(a => a.id === item.id ? { ...a, title } : a));
+      }}>이름 변경</button>
+      <button className="ml-3 text-red-800" onClick={() => {
+        if (window.confirm("이 저장본을 삭제할까요?")) state.updateSaved(items.filter(a => a.id !== item.id));
+      }}>삭제</button>
+    </details>)}
+  </div>;
 }
 
 function ModeButtons({
@@ -396,6 +393,8 @@ interface DemoState {
   result: LiveDemoResult;
   displayMetrics: Metric[];
   savedArtifacts: SavedDemoArtifact[];
+  save: () => void;
+  updateSaved: (items: SavedDemoArtifact[]) => void;
   savedCount: number;
   copied: boolean;
   pendingAction: string;
@@ -461,26 +460,18 @@ export function PublicServiceDemoClient({
   const requestVersion = useRef(0);
   const examples = useMemo(() => examplesForTool(toolForMode(variant, mode)), [mode, variant]);
 
+  const storageKey = variant;
   useEffect(() => {
-    let mounted = true;
-
-    async function loadArtifacts() {
-      try {
-        const response = await fetch(`/api/demo/artifacts?service=${variant}&limit=6`);
-        const body = await response.json();
-        if (mounted && response.ok && Array.isArray(body.artifacts)) {
-          setSavedArtifacts(body.artifacts);
-        }
-      } catch {
-        if (mounted) setError("저장 목록을 불러오지 못했습니다.");
-      }
-    }
-
-    loadArtifacts();
-    return () => {
-      mounted = false;
-    };
-  }, [variant]);
+    const saved = readTab<SavedDemoArtifact[]>(storageKey, []);
+    setSavedArtifacts(saved);
+    const last = readTab(storageKey+":active",{mode:initialMode,id:initialExample.id});
+    const active = config.modes.find(m=>m.id===last.mode)?.id ?? initialMode;
+    const options=examplesForTool(toolForMode(variant,active));
+    const item=options.find(e=>e.id===last.id)??options[0];
+    setMode(active);
+    setSelectedExampleId(item.id);
+    setSourceText(readTab(storageKey+":draft:"+item.id,item.sourceText));
+  }, [config.modes,storageKey,variant,initialMode,initialExample.id]);
 
   const sourceWordCount = useMemo(
     () => sourceText.trim().split(/\s+/).filter(Boolean).length,
@@ -508,22 +499,25 @@ export function PublicServiceDemoClient({
     if (nextMode === mode) return;
     const example = examplesForTool(toolForMode(variant, nextMode))[0];
     clearResult();
+    writeTab(storageKey+":active",{mode:nextMode,id:example.id});
     setMode(nextMode);
     setSelectedExampleId(example.id);
-    setSourceText(example.sourceText);
+    setSourceText(readTab(storageKey + ":draft:" + example.id, example.sourceText));
   }
 
   function selectExample(exampleId: string) {
     const example = examples.find((item) => item.id === exampleId);
     if (!example) return;
+    writeTab(storageKey+":active",{mode,id:example.id});
     clearResult();
     setSelectedExampleId(example.id);
-    setSourceText(example.sourceText);
+    setSourceText(readTab(storageKey + ":draft:" + example.id, example.sourceText));
   }
 
   function editSource(value: string) {
     clearResult();
     setSourceText(value);
+    if (!writeTab(storageKey + ":draft:" + selectedExampleId, value)) setError("이 탭에 초안을 저장하지 못했습니다. 이동하기 전에 복사하세요.");
   }
 
   async function runPrimaryAction() {
@@ -558,17 +552,17 @@ export function PublicServiceDemoClient({
     }
   }
 
-  async function saveCurrentResult() {
-    const response = await fetch("/api/demo/artifacts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ service: variant, sourceText, result }),
-    });
-    const body = await response.json();
-    if (!response.ok || !body.artifact) {
-      throw new Error(body.error || "저장에 실패했습니다.");
-    }
-    setSavedArtifacts((current) => [body.artifact, ...current.filter((item) => item.id !== body.artifact.id)].slice(0, 6));
+  function updateSaved(next: SavedDemoArtifact[]) {
+    if (!writeTab(variant, next)) return setError("저장 공간을 확인하세요. 기존 문서는 유지됩니다.");
+    setSavedArtifacts(next);
+    setError("");
+  }
+
+  function saveCurrentResult() {
+    if (!hasResult || pendingAction) return;
+    const item = { service: variant, id: crypto.randomUUID(), title: result.title,
+      createdAt: new Date().toISOString(), summary: result.summary, markdown: result.markdown };
+    updateSaved([item, ...savedArtifacts]);
   }
 
   async function runSecondaryAction() {
@@ -582,12 +576,12 @@ export function PublicServiceDemoClient({
         try {
           await navigator.clipboard.writeText(result.markdown);
         } catch {
-          setError("브라우저 복사 권한이 없어 저장만 완료했습니다.");
+          return setError("복사 권한이 없습니다. 직접 선택하여 복사하세요.");
         }
       } else if (variant === "afterAction") {
         downloadMarkdown("after-action-demo.md", result.markdown);
       }
-      await saveCurrentResult();
+
       setCopied(true);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "동작을 완료하지 못했습니다.");
@@ -610,6 +604,7 @@ export function PublicServiceDemoClient({
     result,
     displayMetrics,
     savedArtifacts,
+    save: saveCurrentResult, updateSaved,
     savedCount: savedArtifacts.length,
     copied,
     pendingAction,
@@ -767,7 +762,7 @@ function AdminGenerationPanel({
               <p className="mt-1 text-xs text-slate-500">{generationLabel(state.result.model)}</p>
             </div>
             <span className="border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
-              {state.copied ? "복사/저장됨" : state.pendingAction || "작성중"}
+              {state.copied ? "복사 완료" : state.pendingAction || "작성중"}
             </span>
           </div>
           <p className="mt-4 text-sm leading-6 text-slate-700">{visibleResult.summary}</p>
@@ -797,7 +792,7 @@ function AdminDraftsPanel({
         나의 임시문서
       </div>
       <p className="mt-2 text-sm leading-6 text-slate-600">
-        {savedTitle} 등 저장된 항목 {artifacts.length}건입니다. 요지 복사를 누르면 여기에 새 항목이 추가됩니다.
+        {savedTitle} 등 저장된 항목 {artifacts.length}건입니다. 현재 탭에 저장한 문서만 표시됩니다.
       </p>
       {artifacts.length === 0 ? (
         <p className="mt-4 text-sm leading-6 text-slate-500">아직 저장된 임시문서가 없습니다.</p>
@@ -824,7 +819,8 @@ function isAdminGenerationView(view: AdminView): view is AdminGenerationMode {
 
 function AdminDocumentPortal({ state }: { state: DemoState }) {
   const { config } = state;
-  const [adminView, setAdminView] = useState<AdminView>("report");
+  const [panel, setPanel] = useState<"guide"|"drafts"|null>(null);
+  const adminView:AdminView=panel??(state.mode==="approval"||state.mode==="security"?state.mode:"report");
 
   function selectAdminView(view: AdminView) {
     if (view === "report" || view === "approval" || view === "security") {
@@ -832,7 +828,7 @@ function AdminDocumentPortal({ state }: { state: DemoState }) {
     } else {
       state.cancelPending();
     }
-    setAdminView(view);
+    setPanel(isAdminGenerationView(view)?null:view);
   }
 
   return (
@@ -932,9 +928,9 @@ function AdminDocumentPortal({ state }: { state: DemoState }) {
               </div>
               <p className="mt-4 text-sm font-semibold">{config.savedTitle}</p>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                저장된 시연 항목 {state.savedCount}건. 복사한 요지는 공개 데모 저장소에 실제로 보관된다.
+                저장된 시연 항목 {state.savedCount}건. 탭을 닫으면 사라집니다.
               </p>
-              <SavedArtifactList artifacts={state.savedArtifacts} />
+              <SavedArtifactList state={state} />
               <ul className="mt-4 space-y-2 text-sm text-slate-700">
                 {config.evidence.map((item) => (
                   <li key={item} className="flex gap-2">
@@ -1044,7 +1040,7 @@ function AfterActionBoard({ state }: { state: DemoState }) {
             <div className="border-t border-slate-300 bg-slate-50 text-sm lg:border-l lg:border-t-0">
               {[
                 ["업무구분", "사후조치"],
-                ["기준일", "2026-07-03"],
+                ["기준일", "모의 2026-12-13"],
                 ["공개범위", "샘플 데이터"],
               ].map(([label, value]) => (
                 <div key={label} className="grid grid-cols-[110px_1fr] border-b border-slate-300 last:border-b-0">
@@ -1084,7 +1080,7 @@ function AfterActionBoard({ state }: { state: DemoState }) {
                 ].map((item) => (
                   <div key={item} className="border-b border-slate-100 pb-3 last:border-b-0">
                     <p className="font-medium">{item}</p>
-                    <p className="mt-1 text-xs text-slate-500">2026-07-03</p>
+                    <p className="mt-1 text-xs text-slate-500">모의 2026-12-13</p>
                   </div>
                 ))}
               </div>
@@ -1100,9 +1096,9 @@ function AfterActionBoard({ state }: { state: DemoState }) {
               </div>
               <p className="mt-4 text-sm font-semibold">{config.savedTitle}</p>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                저장된 시연 항목 {state.savedCount}건. 내보낸 조치 묶음은 공개 데모 저장소에 실제로 보관된다.
+                저장된 시연 항목 {state.savedCount}건. 탭을 닫으면 사라집니다.
               </p>
-              <SavedArtifactList artifacts={state.savedArtifacts} />
+              <SavedArtifactList state={state} />
             </section>
           </aside>
 
@@ -1184,7 +1180,7 @@ function AfterActionBoard({ state }: { state: DemoState }) {
                   </div>
                   <div className="flex items-center gap-2 border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
                     <Clock3 className="h-4 w-4" aria-hidden="true" />
-                    {state.copied ? "내보냄/저장됨" : state.pendingAction || "검토대기"}
+                    {state.copied ? "내보내기 완료" : state.pendingAction || "검토대기"}
                   </div>
                 </div>
                 <p className="mt-4 text-sm leading-6 text-slate-700">{visibleResult.summary}</p>

@@ -47,9 +47,9 @@ function occurrenceCount(relativePath, text) {
 check("task page schema model exists", includes("prisma/schema.prisma", "model NodePage"));
 check("task comment schema model exists", includes("prisma/schema.prisma", "model NodeComment"));
 check("task attachment schema model exists", includes("prisma/schema.prisma", "model NodeAttachment"));
-check("task collaboration migration exists", exists("prisma/migrations/20260428153000_node_task_collaboration/migration.sql"));
-check("team membership migration exists", exists("prisma/migrations/20260406123000_teamspace_membership_overhaul/migration.sql"));
-check("node hierarchy migration exists", exists("prisma/migrations/20260430103000_node_hierarchy/migration.sql"));
+check("task collaboration migration exists", includes("prisma/migrations/20260717170115_init/migration.sql", 'CREATE TABLE "node_comments"'));
+check("team membership migration exists", includes("prisma/migrations/20260717170115_init/migration.sql", 'CREATE TABLE "team_members"'));
+check("node hierarchy migration exists", includes("prisma/migrations/20260717170115_init/migration.sql", '"nodes_parent_node_id_fkey"'));
 check("node hierarchy schema field exists", includes("prisma/schema.prisma", "parentNodeId"));
 
 check("node page API exists", exists("app/api/nodes/[nodeId]/page/route.ts"));
@@ -90,14 +90,14 @@ check("military AI TypeScript import/syntax smoke covers request helper", includ
 check("public demo TypeScript import/syntax smoke exists", exists("scripts/smoke-public-demo-ts-syntax.mjs"));
 check("public demo TypeScript import/syntax smoke covers public demo APIs", includes("scripts/smoke-public-demo-ts-syntax.mjs", "app/api/demo/generate/route.ts") && includes("scripts/smoke-public-demo-ts-syntax.mjs", "app/api/demo/artifacts/route.ts"));
 check("public demo backend helper exists", exists("lib/ai/public-demo-service.ts"));
-check("public demo backend creates artifact table", includes("lib/ai/public-demo-service.ts", "CREATE TABLE IF NOT EXISTS public_demo_artifacts"));
+check("public demo service avoids artifact tables and database imports", !includes("lib/ai/public-demo-service.ts", "public_demo_artifacts") && !includes("lib/ai/public-demo-service.ts", "@/lib/db/prisma"));
 check("public demo backend calls Military AI generation helper", includes("lib/ai/public-demo-service.ts", "generateMilitaryAIJson"));
 check("public demo generate API exists", exists("app/api/demo/generate/route.ts"));
 check("public demo artifact API exists", exists("app/api/demo/artifacts/route.ts"));
 check("public demo UI calls generate API", includes("components/project/PublicServiceDemoClient.tsx", "/api/demo/generate") && includes("components/project/MilitaryAIDemoClient.tsx", "/api/demo/generate"));
-check("public demo UI calls artifact API", includes("components/project/PublicServiceDemoClient.tsx", "/api/demo/artifacts") && includes("components/project/MilitaryAIDemoClient.tsx", "/api/demo/artifacts"));
+check("public demo no longer writes shared artifacts", !includes("components/project/PublicServiceDemoClient.tsx", "/api/demo/artifacts") && !includes("components/project/MilitaryAIDemoClient.tsx", "/api/demo/artifacts"));
 check("public demo shared header exists", exists("components/project/PublicDemoHeader.tsx"));
-check("public demo shared header covers all four routes", includes("components/project/PublicDemoHeader.tsx", "/military-ai-demo") && includes("components/project/PublicDemoHeader.tsx", "/ops-radar-demo") && includes("components/project/PublicDemoHeader.tsx", "/admin-doc-demo") && includes("components/project/PublicDemoHeader.tsx", "/after-action-demo"));
+check("public demo shared header covers all four routes", includes("components/project/PublicDemoHeader.tsx","PUBLIC_DEMO_TOUR_PAGES") && includes("components/project/PublicDemoTour.tsx", "/military-ai-demo") && includes("components/project/PublicDemoTour.tsx", "/ops-radar-demo") && includes("components/project/PublicDemoTour.tsx", "/admin-doc-demo") && includes("components/project/PublicDemoTour.tsx", "/after-action-demo"));
 check("public demo service pages use shared header", occurrenceCount("components/project/PublicServiceDemoClient.tsx", "PublicDemoHeader") >= 4 && occurrenceCount("components/project/MilitaryAIDemoClient.tsx", "PublicDemoHeader") >= 2);
 check("public demo legacy per-page nav is removed", !includes("components/project/PublicServiceDemoClient.tsx", "function PublicNav"));
 check("military admin document API exists", exists("app/api/ai/admin-document/route.ts"));
@@ -120,13 +120,9 @@ check("military AI console imports markdown helper", includes("components/projec
 check("military AI console imports request helper", includes("components/project/MilitaryAIConsole.tsx", "@/lib/ai/military-console-request"));
 check("military AI console can save generated output as node", includes("components/project/MilitaryAIConsole.tsx", "handleSaveAsNode"));
 check("military AI console creates project nodes", includes("components/project/MilitaryAIConsole.tsx", "/api/projects/${projectId}/nodes"));
-check("military AI console saves generated node pages", includes("components/project/MilitaryAIConsole.tsx", "/api/nodes/${nodeId}/page"));
-check("military AI console persists generated markdown", includes("components/project/MilitaryAIConsole.tsx", "generatedToMarkdown(activeConfig.label, result.generated, flags)"));
-check("military AI console saves node page after node creation", orderedIncludes("components/project/MilitaryAIConsole.tsx", [
-  "const createRes = await fetch(`/api/projects/${projectId}/nodes`",
-  "const created = await createRes.json();",
-  "const nodeId = String(created.id || \"\");",
-  "const pageRes = await fetch(`/api/nodes/${nodeId}/page`",
+check("military AI console sends one node submission with the page", includes("components/project/MilitaryAIConsole.tsx", "initialPage: contentMarkdown") && includes("components/project/MilitaryAIConsole.tsx","submissionId: submission.current") && !includes("components/project/MilitaryAIConsole.tsx","/api/nodes/${nodeId}/page"));
+check("project node, page and history are created in one transaction", orderedIncludes("app/api/projects/[projectId]/nodes/route.ts", [
+ "prisma.$transaction(", "tx.node.create(", "tx.nodePage.create(", "await createActivityLog(", "return newNode;"
 ]));
 check("military AI console exposes saved node id", includes("components/project/MilitaryAIConsole.tsx", "setSavedNodeId(nodeId)") && includes("components/project/MilitaryAIConsole.tsx", "Saved as node"));
 check("military AI console clears stale saved node id", occurrenceCount("components/project/MilitaryAIConsole.tsx", "setSavedNodeId(null)") >= 2);
