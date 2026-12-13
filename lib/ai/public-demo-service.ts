@@ -288,14 +288,14 @@ function structuredActionRecords(generated: Record<string, unknown>): GeneratedA
     return [];
 }
 
-function workItemsFromGenerated(generated: Record<string, unknown>, actions: string[]): PublicDemoWorkItem[] {
+function workItemsFromGenerated(generated: Record<string, unknown>, actions: string[], candidatesOnly=false): PublicDemoWorkItem[] {
     const structured = structuredActionRecords(generated);
     const source: GeneratedActionRecord[] = structured.length > 0
         ? structured
         : actions.map((title) => ({ title }));
 
-    return source.slice(0, 4).map((item, index) => ({
-        title: item.title.length > 44 ? `${item.title.slice(0, 44)}...` : item.title,
+    return source.slice(0, candidatesOnly ? 16 : 4).map((item, index) => ({
+        title: !candidatesOnly && item.title.length > 44 ? `${item.title.slice(0, 44)}...` : item.title,
         owner: item.owner ?? "[미정]",
         dueDate: item.dueDate ?? "[미정]",
         status: index === 0 ? "조치" : index === 1 ? "검토" : "대기",
@@ -519,7 +519,7 @@ function resolveTool(service: PublicDemoService, tool: string, mode: string): ke
 
     if (service === "afterAction") {
         if (mode === "weekly") return "weeklyReport";
-        if (mode === "actions") return "meetingSummary";
+        if (mode === "actions" || mode === "meetingCandidates") return "meetingSummary";
         return "aarSummary";
     }
 
@@ -540,6 +540,7 @@ export async function generatePublicDemoResult({
     exampleId?: string;
 }): Promise<PublicDemoResult> {
     const resolvedTool = resolveTool(service, tool, mode);
+    const candidatesOnly = service === "afterAction" && mode === "meetingCandidates";
     const isOpsRadar = resolvedTool === "opsRadarReport";
     const localFlags = scanMilitarySensitiveContent([sourceText]);
     const isCatalogExample = Boolean(exampleId && isUnmodifiedExample(exampleId, sourceText));
@@ -557,8 +558,10 @@ export async function generatePublicDemoResult({
             sourceText,
             provider: "gemini",
             systemPrompt: SYSTEM_PROMPTS[resolvedTool],
-            userInstruction: isOpsRadar ? opsRadarInstruction(mode) : TOOL_INSTRUCTIONS[resolvedTool],
-            responseShape: RESPONSE_SHAPES[resolvedTool],
+            userInstruction: candidatesOnly
+              ? "Extract up to 16 explicitly stated administrative tasks. Copy each task name verbatim. Do not infer owners or dates. Use an empty string for unknown values. Only return actionItems."
+              : isOpsRadar ? opsRadarInstruction(mode) : TOOL_INSTRUCTIONS[resolvedTool],
+            responseShape: candidatesOnly ? '{"actionItems":[{"task":"업무명","owner":"담당","dueDate":"YYYY-MM-DD"}]}' : RESPONSE_SHAPES[resolvedTool],
             metadata: {
                 publicDemo: true,
                 service,
@@ -570,7 +573,17 @@ export async function generatePublicDemoResult({
             maxTokens: 3_000,
         });
 
-        if (isOpsRadar) {
+        if (candidatesOnly) {
+            const { actionItems } = z.object({
+                actionItems: z.array(z.object({
+                    task: z.string().trim().min(1).max(90),
+                    owner: z.string().max(90).nullish(),
+                    dueDate: z.string().max(40).nullish(),
+                })).min(1).max(16),
+            }).parse(generated.generated);
+            effectiveGenerated={ title:"조치 후보",summary:"원문과 대조 후 등록하세요.",actionItems };
+            effectiveModel=generated.model;
+        } else if (isOpsRadar) {
             if (needsDeterministicFallback(generated.generated, service, resolvedTool)) {
                 effectiveGenerated = opsRadarDeterministicFallback({ mode, sourceText });
                 effectiveModel = "deterministic-demo-fallback";
@@ -623,7 +636,7 @@ export async function generatePublicDemoResult({
             { label: "공개 시연", status: "pass", note: "로그인 없이 더미 데이터로만 동작" },
         ],
         metrics: metricsFromResult({ sections: resolvedSections, actions, securityFlagCount: localFlags.length }),
-        workItems: workItemsFromGenerated(effectiveGenerated, actions),
+        workItems: workItemsFromGenerated(effectiveGenerated, actions,candidatesOnly),
         model: effectiveModel,
         generatedKeys: Object.keys(effectiveGenerated),
         securityFlagCount: localFlags.length,

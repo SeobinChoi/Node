@@ -451,3 +451,4 @@
 - 2026-12-13: Added authenticated project submission retries and summary review versions using existing tables. No production migration.
 - 2026-12-13: Local representative case, isolated DB retry and approval test, and 80 unit tests passed. Updated outdated static checks for consolidated SQL, shared route map and single submission. Retired unreachable public storage helpers.
 - 2026-12-13: Final build, lint, 80 unit cases and updated product smoke passed. Starting Vercel preview against the linked project.
+- 2026-12-13: Public tests 5/5 and legacy 14 source checks passed on ea0431f. A separate production model request exceeded the client wait; a retry returned three actions in 43.38s. Made extraction smaller, enabled immediate manual work, isolated late replies and added an explicitly labeled local alternative.

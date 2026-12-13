@@ -237,4 +237,6 @@ test("delayed and failed AI responses leave changed drafts intact", async ({
   await button.click();
   await expect(page.getByText(/AI 추출 실패/)).toBeVisible();
   await expect(memo).toHaveValue("수정한 회의 메모");
+  await expect(page.getByText(/줄별 정리 · AI 미사용/)).toBeVisible();
+  await expect(page.getByLabel("후보 1 업무명")).toHaveValue("안내문 작성");
 });

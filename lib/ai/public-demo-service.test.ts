@@ -312,3 +312,12 @@ describe("honest fallback rules for catalog document tools", () => {
     ).rejects.toThrow();
   });
 });
+
+it("requests only candidate fields and preserves more than four eligible rows", async () => {
+  const actionItems = Array.from({length:6},(_,i)=>({task:"자료 정리 "+i,owner:"교육팀",dueDate:"2026-12-15"}));
+  generateMilitaryAIJson.mockResolvedValueOnce({generated:{actionItems},model:"gemini-mock",securityFlags:[]});
+  const result=await generatePublicDemoResult({service:"afterAction", mode:"meetingCandidates",sourceText:actionItems.map(i=>i.task).join("\n")});
+  expect(result.workItems).toHaveLength(6);
+  expect(result.workItems[5].title).toBe(actionItems[5].task);
+  expect(generateMilitaryAIJson.mock.lastCall?.[0].responseShape).not.toContain("sections");
+});

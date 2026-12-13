@@ -207,6 +207,8 @@ export function Memo(props: Props) {
       !confirm("남은 후보를 새 목록으로 교체할까요? 등록된 업무는 유지됩니다.")
     )
       return;
+    request.current++;
+    setBusy(false);
     save({
       ...c,
       candidates: rows.filter(
@@ -228,10 +230,10 @@ export function Memo(props: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           service: "afterAction",
-          mode: "actions",
+          mode: "meetingCandidates",
           sourceText: c.memo,
         }),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(65000),
       });
       const data = await res.json();
       if (version !== request.current) return;
@@ -251,10 +253,21 @@ export function Memo(props: Props) {
         label: /^gemini/i.test(data.result.model) ? "Gemini 제안" : "대체 예시",
       });
     } catch {
-      if (request.current === version)
-        notify("AI 추출 실패 · 직접 후보를 입력하거나 줄별로 정리하세요.");
+      if (request.current === version) {
+        const lines = fromLines(c.memo);
+        if (lines.length > 0 && lines.length <= 16) {
+          suggest({
+            memo: c.memo,
+            rows: lines.map((r) => ({ ...r, selected: false })),
+            label: "줄별 정리 · AI 미사용",
+          });
+        }
+        notify(
+          "AI 추출 실패 · 기존 후보는 유지됩니다. 줄별 정리 결과를 확인하거나 직접 입력하세요.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (request.current === version) setBusy(false);
     }
   }
   return (
@@ -275,6 +288,7 @@ export function Memo(props: Props) {
           value={c.memo}
           onChange={(e) => {
             request.current++;
+            setBusy(false);
             suggest(undefined);
             save({
               ...c,
@@ -286,7 +300,7 @@ export function Memo(props: Props) {
         />
         <div className="line">
           <button
-            disabled={busy || !c.memo.trim()}
+            disabled={!c.memo.trim()}
             onClick={() => replace(fromLines(c.memo), "줄별 정리")}
           >
             줄별 후보 만들기
@@ -296,6 +310,12 @@ export function Memo(props: Props) {
             {busy ? "분석 중…" : "AI로 후보 추출"}
           </button>
         </div>
+        {busy && (
+          <p role="status">
+            AI 응답 대기 중입니다. 기다리는 동안 줄별로 정리하거나 직접 수정할
+            수 있습니다.
+          </p>
+        )}
         <small>
           AI 추출 시 입력한 합성 메모를 Gemini에 전송합니다. 원문에 없는 담당과
           기한은 비워 둡니다.
