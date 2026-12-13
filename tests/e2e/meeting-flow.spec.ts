@@ -40,6 +40,7 @@ for (const width of [1440, 390]) {
       const stats = async (values: string[]) =>
         expect(page.locator(".stats strong")).toHaveText(values);
       await page.goto("/military-ai-demo");
+      await page.getByRole("button", { name: "안내 닫기" }).click();
       await stats(["0", "0", "0", "3"]);
       await capture(page, "memo", width);
       await button(/선택 항목 등록/).focus();
@@ -152,6 +153,7 @@ test("mode and case drafts survive reload, no silent write on storage failure", 
   await page.getByRole("button", { name: "사후검토", exact: true }).click();
   await expect(source).toHaveValue("임시 회의 자료");
   await page.goto("/military-ai-demo");
+  await page.getByRole("button", { name: "안내 닫기" }).click();
   page.once("dialog", (d) => d.accept("다른 사례"));
   await page.getByRole("button", { name: "새 사례" }).click();
   const memo = page.getByLabel("회의 메모", { exact: true });
@@ -187,6 +189,7 @@ test("untrusted AI quantities and owners never populate a confirmed report", asy
     }),
   );
   await page.goto("/military-ai-demo");
+  await page.getByRole("button", { name: "안내 닫기" }).click();
   await page.getByRole("button", { name: "AI로 후보 추출" }).click();
   await expect(page.getByText(/담당 미확인 · 기한 미확인/)).toBeVisible();
   page.once("dialog", (d) => d.accept());
@@ -221,6 +224,7 @@ test("delayed and failed AI responses leave changed drafts intact", async ({
     });
   });
   await page.goto("/military-ai-demo");
+  await page.getByRole("button", { name: "안내 닫기" }).click();
   const button = page.getByRole("button", { name: "AI로 후보 추출" });
   await button.click();
   const memo = page.getByLabel("회의 메모", { exact: true });

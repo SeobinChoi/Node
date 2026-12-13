@@ -11,12 +11,14 @@ import {
   Layers,
   ListChecks,
   Plus,
+  Play,
   Settings2,
   X,
 } from "lucide-react";
 import { newCase, evaluate, TODAY, type Case } from "@/lib/demo/meeting-flow";
 import { readTab, writeTab } from "@/lib/demo/tab-storage";
 import { Memo, Actions, Compare, Report } from "./Stages";
+import { DemoIntro, DemoGuide } from "./DemoIntro";
 import "./flow.css";
 
 const routes = [
@@ -66,6 +68,24 @@ export function FlowShell({
 }
 function Workspace({ step }: { step: number }) {
   const [store, setStore] = useState(initial);
+  const [intro, setIntro] = useState(() => {
+    if (step !== 0 || typeof document === "undefined") return false;
+    // Opening the link is an entry. Reloading a draft or returning from another stage is not.
+    const nav = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    if (
+      nav?.type === "back_forward" ||
+      (nav?.type === "reload" && readTab(key, null))
+    )
+      return false;
+    const from = document.referrer ? new URL(document.referrer) : null;
+    return (
+      !from ||
+      from.origin !== location.origin ||
+      !routes.some(([, path]) => path === from.pathname)
+    );
+  });
   const [ready, setReady] = useState(false);
   const [message, notify] = useState("");
   const [settings, setSettings] = useState(false);
@@ -90,6 +110,7 @@ function Workspace({ step }: { step: number }) {
         ? msg
         : "탭에 저장할 수 없습니다. 이동 전에 내용을 복사하거나 저장 공간을 확보하세요.",
     );
+    return ok;
   };
   const save: Props["save"] = (next, msg) =>
     commit(
@@ -104,6 +125,24 @@ function Workspace({ step }: { step: number }) {
   };
   const props = { c, save, go, notify };
   const [heading, path, description] = routes[step];
+  const startDemo = () => {
+    const fresh = store === initial;
+    const name = fresh
+      ? "교육 준비 회의"
+      : "교육 준비 회의 · 시연 " + store.cases.length;
+    const item = {
+      ...newCase(fresh ? "education" : crypto.randomUUID(), name, true),
+      guided: true,
+    };
+    const next = {
+      active: item.id,
+      cases: fresh ? [item] : [item, ...store.cases],
+    };
+    setIntro(false);
+    setSettings(false);
+    if (commit(next) && step !== 0) go(0);
+    else window.scrollTo(0, 0);
+  };
   const create = () => {
     const name = window.prompt("새 합성 사례 이름")?.trim().slice(0, 40);
     if (!name) return;
@@ -125,12 +164,29 @@ function Workspace({ step }: { step: number }) {
   ];
   const Stage = [Memo, Actions, Compare, Report][step];
   return (
-    <div className="flow">
+    <div className={c.guided ? "flow guided" : "flow"}>
+      {ready && intro && (
+        <DemoIntro
+          returning={store !== initial}
+          start={startDemo}
+          dismiss={() => setIntro(false)}
+        />
+      )}
       <header>
         <div className="frame">
           <div className="brand">
             <ClipboardCheck size={25} />
-            업무지원<span>통합 시연</span>
+            업무지원
+            <button
+              type="button"
+              className="intro-trigger"
+              aria-haspopup="dialog"
+              disabled={!ready || failed}
+              onClick={() => setIntro(true)}
+            >
+              <Play size={12} fill="currentColor" />
+              통합 시연
+            </button>
           </div>
           <nav aria-label="업무 단계">
             {routes.map(([name, href], i) => {
@@ -243,13 +299,14 @@ function Workspace({ step }: { step: number }) {
                 기존 상황 4종 · 그래프
               </a>
             )}
-            {step !== 3 && (
+            {step !== 3 && !c.guided && (
               <button
                 className="primary"
                 disabled={failed || !ready}
                 onClick={() => go(step + 1)}
               >
-                {routes[step + 1][0]}로 이동
+                {routes[step + 1][0]}
+                {step === 1 ? "으로" : "로"} 이동
                 <ArrowRight size={16} />
               </button>
             )}
@@ -259,6 +316,7 @@ function Workspace({ step }: { step: number }) {
           <p>사례를 불러오고 있습니다.</p>
         ) : (
           <>
+            {c.guided && <DemoGuide step={step} {...props} />}
             <section className="stats" aria-label="통합 현황">
               {["등록 업무", "완료", "기한 경과", "검토 후보"].map(
                 (text, i) => (

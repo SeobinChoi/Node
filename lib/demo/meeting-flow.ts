@@ -76,6 +76,7 @@ export type Choice = {
 };
 export type Draft = { base: number; a: Item[]; b: Item[] };
 export interface Case {
+  guided?: boolean;
   id: string;
   name: string;
   memo: string;
