@@ -457,3 +457,4 @@
 - 2026-12-13: Verified deployed 8cc68c5 as baseline for the integrated demo entry dialog. Keep tools=1 and tab drafts independent.
 - 2026-12-13: Added native modal, optional case-scoped prompts, real comparison preview and a persistent reopen control. No automatic generations, exports or irreversible actions.
 - 2026-12-13: Build, lint, unit and readiness checks passed. Verified entry, case preservation and four guided stages at 1440px and 390px. Added a mobile jump to the actual candidates and kept navigation visible while scrolling.
+- 2026-12-13: Released guided entry 5613bf8 to node-ruddy-tau.vercel.app as dpl_DsFg2LHdwUneAQHuwmvFN6v8Mt8p. Production passed 8 browser checks including the 1440/390 four-stage flow, report exports and draft preservation. Checked 320px layout, backdrop dismissal, reopen and legacy tools separately.

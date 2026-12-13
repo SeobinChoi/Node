@@ -132,4 +132,4 @@
 - [x] Add December A/B comparison, review records and metric sources to the public demo, then verify production.
 
 - [x] Integrate four public routes with tab-only storage, fix report priority, verify project persistence and release.
-- [ ] Show a guided entry dialog on /military-ai-demo and verify the public four-stage path on mobile and desktop.
+- [x] Show a guided entry dialog on /military-ai-demo and verify the public four-stage path on mobile and desktop.

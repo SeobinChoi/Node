@@ -68,3 +68,4 @@
 - The first-session public-demo tutorial waits for the visitor to click highlighted real controls. `넘어가기` skips without invoking the control; a manual AI click uses the exact built-in `meetingSummary` fixture, visibly waits for Gemini/fallback, and never triggers persistence, export, or download actions.
 - The December Ops Radar review compares two synthetic task sets, keeps five in-memory choices and attaches rule-based sources to copied reports and HWPX.
 - 2026-12-13: Four public routes share a sessionStorage workspace for synthetic meeting tasks, decisions and reports. Use ?tools=1 for independent examples. Anonymous artifact GET/POST return 410. Authenticated project review uses existing NodePage and ActivityLog with role checks and no schema change.
+- 2026-12-13: The /military-ai-demo landing dialog starts a synthetic walkthrough. The header reopens it, prior drafts are preserved, and ?tools=1 remains independent.
