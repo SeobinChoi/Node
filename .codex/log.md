@@ -443,3 +443,4 @@
 - 2026-12-13: Added immutable comparison, local review history, restore and download, and traceable report sources.
 - 2026-12-13: Fixed sibling key collision found by cycling all scenarios. Scoped comparison and report resets separately.
 - 2026-12-13: Production build, lint, tsc, 74 unit tests and 13 local Ops Radar browser tests passed. Verified four-scenario switch and mobile review flow.
+- 2026-12-13: Released 9f85a73 as dpl_FBdnzcsqLHeM9ZNE7MAJZXVvPbM1. Verified local public E2E 33/33, canonical URL all four scenarios, desktop/mobile choice and restore, source navigation and HWPX matching clipboard. No production DB writes in this validation.
