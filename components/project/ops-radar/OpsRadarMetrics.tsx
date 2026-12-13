@@ -13,7 +13,7 @@ export function OpsRadarMetrics({ result, baseline }: { result?: EvaluationResul
       return <div key={card.label} data-testid={`ops-metric-${card.key}`} className={`min-w-0 rounded-lg border p-3 ${card.tone}`}>
         <p className="text-xs font-medium">{card.label}</p>
         <p className="mt-1 text-2xl font-bold tabular-nums">{result ? card.value : "-"}</p>
-        {baseline && result && change !== 0 ? <p className="mt-1 text-xs">평가 전 대비 {change > 0 ? "+" : ""}{change}</p> : <p className="mt-1 text-xs">{result ? "규칙 기반 산출" : "평가 실행 후 표시"}</p>}
+        {baseline && result && change !== 0 ? <p className="mt-1 text-xs">기준 A 대비 {change > 0 ? "+" : ""}{change}</p> : <p className="mt-1 text-xs">{result ? "규칙 기반 산출" : "평가 실행 후 표시"}</p>}
       </div>;
     })}
   </section>;

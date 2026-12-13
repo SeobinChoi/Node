@@ -10,6 +10,8 @@ import type { OpsRadarSnapshot } from "@/lib/demo/ops-radar-snapshot";
 import { OpsRadarDetailPanel } from "./OpsRadarDetailPanel";
 import { OpsRadarGraph } from "./OpsRadarGraph";
 import { OpsRadarMetrics } from "./OpsRadarMetrics";
+import { editableTasks } from "@/lib/demo/ops-radar-review";
+import { OpsRadarReview } from "./OpsRadarReview";
 import { OpsRadarReport } from "./OpsRadarReport";
 import { OpsRadarStorage } from "./OpsRadarStorage";
 import { OpsRadarTaskEditor } from "./OpsRadarTaskEditor";
@@ -18,6 +20,7 @@ import { OpsRadarTaskTable } from "./OpsRadarTaskTable";
 export function OpsRadarDemoClient() {
   const [scenarioId, setScenarioId] = useState(DEFAULT_OPS_RADAR_SCENARIO_ID);
   const [tasks, setTasks] = useState<DemoTask[]>(() => freshOpsRadarScenario(DEFAULT_OPS_RADAR_SCENARIO_ID));
+  const [reviewId, setReviewId] = useState(0);
   const [evaluated, setEvaluated] = useState(false);
   const [baseline, setBaseline] = useState<ReturnType<typeof evaluateOpsRadar>>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -52,6 +55,7 @@ export function OpsRadarDemoClient() {
     setSelectedId(remaining[0]?.id);
   };
   const startScenario = (nextScenarioId: string) => {
+    setReviewId(id => id + 1);
     setScenarioId(nextScenarioId);
     setTasks(freshOpsRadarScenario(nextScenarioId));
     setEvaluated(false);
@@ -62,6 +66,7 @@ export function OpsRadarDemoClient() {
   const loadSnapshot = (snapshot: OpsRadarSnapshot) => {
     const loadedTasks = snapshot.tasks.map((task) => ({ ...task, dependencies: [...task.dependencies] }));
     const loadedResult = evaluateOpsRadar({ tasks: loadedTasks, today: OPS_RADAR_TODAY });
+    setReviewId(id => id + 1);
     setScenarioId(snapshot.scenarioId);
     setTasks(loadedTasks);
     setEvaluated(true);
@@ -75,7 +80,7 @@ export function OpsRadarDemoClient() {
       <section className="rounded-lg border border-slate-300 bg-white p-4 sm:p-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><p className="text-sm font-semibold text-blue-800">업무 진행·병목 평가</p><h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">작전 과업 병목관리</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">업무 선후행 관계를 기준으로 진행 가능 여부와 병목 원인을 확인하는 공개 시연 화면입니다.</p></div><button type="button" onClick={runEvaluation} className="shrink-0 rounded bg-blue-800 px-4 py-2.5 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">시연 시작</button></div>
         <div className="mt-4 grid gap-2 text-xs sm:grid-cols-3"><p className="rounded bg-slate-100 px-3 py-2">비식별 샘플 데이터</p><p className="rounded bg-slate-100 px-3 py-2">브라우저 규칙 기반 평가</p><p className="rounded bg-slate-100 px-3 py-2">운영 시스템 연동 전 시연판</p></div>
         <ol aria-label="4단계 시연 순서" className="mt-4 grid gap-2 text-sm sm:grid-cols-4"><li className="rounded border border-slate-200 p-2">① 상황 선택</li><li className="rounded border border-slate-200 p-2">② 평가 실행</li><li className="rounded border border-slate-200 p-2">③ 병목 해소</li><li className="rounded border border-slate-200 p-2">④ 보고문 생성</li></ol>
-        <details className="mt-4 rounded border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-medium">1분 시연 방법</summary><p className="mt-2 text-slate-600">상황을 고른 뒤 업무 평가를 실행하고, 병목으로 표시된 업무를 선택해 영향 업무를 확인합니다. 값을 수정하거나 완료 처리를 누르면 지연과 고위험 수치가 바뀌고, 마지막으로 보고서 유형을 골라 보고문을 생성·복사합니다.</p></details>
+        <details className="mt-4 rounded border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-medium">1분 시연 방법</summary><p className="mt-2 text-slate-600">상황을 고른 뒤 업무 평가를 실행하고, 병목으로 표시된 업무를 선택해 영향 업무를 확인합니다. 업무를 수정하고 대안 비교에서 변경 내역과 지표를 대조합니다. 채택 사유와 안을 선택한 뒤 보고 요약에서 수치의 근거를 확인합니다.</p></details>
       </section>
       <section aria-labelledby="ops-scenario-title" data-tour-id="ops-radar-tasks" className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -94,6 +99,12 @@ export function OpsRadarDemoClient() {
       <OpsRadarStorage scenarioId={scenarioId} scenarioTitle={scenario.title} tasks={tasks} result={result} onLoad={loadSnapshot} />
       <section className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className={`rounded px-3 py-1.5 text-sm font-medium ${evaluated ? "bg-blue-100 text-blue-900" : "bg-slate-200 text-slate-700"}`}>{evaluated ? "평가 완료 · 규칙 기반 평가" : "평가 전"}</span><span className="text-xs text-slate-600">브라우저 내 시연 상태 · 새로고침하면 초기화</span></div><div className="flex gap-2"><button type="button" data-tour-id="ops-radar-evaluate" data-tour-action="evaluate" aria-pressed={evaluated} onClick={runEvaluation} className="rounded bg-blue-800 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">업무 평가 실행</button><button type="button" onClick={reset} className="rounded border border-slate-400 px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">시연 초기화</button></div></section>
       <OpsRadarMetrics result={visibleResult} baseline={baseline} />
+      {visibleResult && baseline && <OpsRadarReview key={`review-${reviewId}`} a={baseline} b={visibleResult} title={scenario.title}
+        apply={(base, current) => {
+          setBaseline(base);
+          setTasks(editableTasks(current));
+          setSelectedId(current.bottlenecks[0]?.taskId ?? current.tasks[0]?.id);
+        }} />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"><OpsRadarGraph result={result} evaluated={evaluated} onSelect={setSelectedId} /><OpsRadarDetailPanel evaluated={evaluated} task={selectedTask} reason={selectedReason} /></div>
       {editingTask ? <OpsRadarTaskEditor tasks={tasks} task={editingTask} onSelect={setSelectedId} onChange={updateTask} onAdd={addTask} onDelete={deleteTask} /> : null}
       <section data-testid="ops-action-queue" aria-labelledby="ops-action-queue-title" className="rounded-lg border border-slate-200 bg-white p-4">
@@ -107,7 +118,11 @@ export function OpsRadarDemoClient() {
           </li>)}
         </ul>
       </section>
+      {evaluated && <div className="flex flex-wrap justify-end gap-4 text-sm font-medium text-blue-800">
+        <a className="underline underline-offset-4" href="#ops-review">대안 비교 및 채택으로 이동 ↑</a>
+        <a className="underline underline-offset-4" href="#ops-sources">보고 수치 근거 확인 ↓</a>
+      </div>}
       <OpsRadarTaskTable tasks={result.tasks} evaluated={evaluated} onSelect={setSelectedId} />
-      {evaluated ? <OpsRadarReport key={scenarioId} result={result} tasks={tasks} scenarioTitle={scenario.title} /> : null}
+      {evaluated ? <OpsRadarReport key={`report-${reviewId}`} onSelect={setSelectedId} result={result} tasks={tasks} scenarioTitle={scenario.title} /> : null}
     </main></div>;
 }

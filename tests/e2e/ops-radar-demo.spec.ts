@@ -410,3 +410,35 @@ test("downloads a real HWPX report", async ({ page }) => {
   expect(path).toBeTruthy();
   expect(Array.from((await readFile(path!)).subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
 });
+
+test("compares, adopts, exports and restores both alternatives without remote writes", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", r => { if (r.method() === "POST") writes.push(r.url()); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ops-radar-demo");
+  await page.locator('[data-tour-action="evaluate"]').click();
+  const panel = page.locator("#ops-review");
+  await page.getByTestId("ops-action-checklist").click();
+  await expect(panel).toContainText("선행 대기 → 승인 대기");
+  await expect(panel.getByText("B안 채택")).toBeDisabled();
+  await page.locator("#ops-reason").selectOption({ label: "진행 상태 반영" });
+  await panel.getByText("B안 채택").click();
+  await expect(panel).toContainText("두 안이 같습니다");
+  const download = page.waitForEvent("download");
+  await panel.getByText("기록 내려받기").click();
+  const text = await readFile(await (await download).path(), "utf8");
+  expect(text).toContain("B안 채택 · 진행 상태 반영");
+  expect(text).toContain("지연 A 1건 → B 0건");
+  await panel.getByRole("button", { name: "비교 복원" }).click();
+  await expect(panel).toContainText("선행 대기 → 승인 대기");
+  await page.locator("#ops-reason").selectOption({ label: "추가 검토 필요" });
+  await panel.getByRole("button", { name: "A안 채택" }).click();
+  await expect(page.getByTestId("ops-metric-delayed")).toContainText("1");
+  await page.locator("#ops-sources").getByText("주간 상황보고", { exact: true }).first().click();
+  await expect(page.getByTestId("ops-edit-task")).toHaveValue("report");
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByTestId("ops-scenario-select").selectOption("weather-response");
+  await page.locator('[data-tour-action="evaluate"]').click();
+  await expect(panel.getByRole("button", { name: "비교 복원" })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

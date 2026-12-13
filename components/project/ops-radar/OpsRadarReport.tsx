@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { reportSources, sourceText } from "@/lib/demo/ops-radar-review";
+import { OPS_RADAR_TODAY } from "@/lib/demo/ops-radar-scenario";
 import { AiTypewriter } from "@/components/project/AiTypewriter";
 import { OPS_RADAR_DOCUMENT_TYPES, buildOpsRadarAiSource, buildOpsRadarCsv, buildOpsRadarReport, opsRadarDocumentLabel, type OpsRadarDocumentType } from "@/lib/demo/export-ops-radar";
 import type { DemoTask, EvaluationResult } from "@/lib/demo/ops-radar-types";
@@ -52,7 +54,7 @@ const documentTypePreview: Record<OpsRadarDocumentType, { purpose: string; secti
   weekly: { purpose: "이번 주 진행과 위험을 차주 계획으로 연결합니다.", sections: "완료 · 진행 · 위험 · 차주 계획" },
 };
 
-export function OpsRadarReport({ result, tasks, scenarioTitle }: { result: EvaluationResult; tasks: DemoTask[]; scenarioTitle: string }) {
+export function OpsRadarReport({ result, tasks, scenarioTitle, onSelect }: { onSelect: (id: string) => void; result: EvaluationResult; tasks: DemoTask[]; scenarioTitle: string }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
   const [documentType, setDocumentType] = useState<OpsRadarDocumentType>("command");
   const [generating, setGenerating] = useState(false);
@@ -63,7 +65,8 @@ export function OpsRadarReport({ result, tasks, scenarioTitle }: { result: Evalu
   const manualCopyRef = useRef<HTMLTextAreaElement>(null);
   const generationVersion = useRef(0);
   const report = buildOpsRadarReport(result);
-  const reportText = `${report.summary}\n${report.actions.map((item) => `- ${item.task}: ${item.action}`).join("\n")}`;
+  const sources = sourceText(result);
+  const reportText = `${report.summary}\n${report.actions.map((item) => `- ${item.task}: ${item.action}`).join("\n")}\n\n${sources}`;
   useEffect(() => {
     if (copyState !== "manual") return;
     manualCopyRef.current?.focus();
@@ -88,7 +91,7 @@ export function OpsRadarReport({ result, tasks, scenarioTitle }: { result: Evalu
       const response = await fetch("/api/demo/hwpx", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: scenarioTitle, text: aiDocument ? documentPlainText(aiDocument) : reportText }),
+        body: JSON.stringify({ title: scenarioTitle, text: aiDocument ? documentPlainText(aiDocument) + "\n\n" + sources : reportText }),
       });
       if (!response.ok) throw new Error("export failed");
       const url = URL.createObjectURL(await response.blob());
@@ -141,7 +144,7 @@ export function OpsRadarReport({ result, tasks, scenarioTitle }: { result: Evalu
   };
   const handleAiCopy = async () => {
     if (!aiDocument) return;
-    setAiCopyState(await copyToClipboard(documentPlainText(aiDocument)) ? "copied" : "failed");
+    setAiCopyState(await copyToClipboard(documentPlainText(aiDocument) + "\n\n" + sources) ? "copied" : "failed");
   };
   const handleDocumentTypeChange = (value: OpsRadarDocumentType) => {
     generationVersion.current += 1;
@@ -155,6 +158,19 @@ export function OpsRadarReport({ result, tasks, scenarioTitle }: { result: Evalu
   const modelSource = /^gemini(?:-|$)/i.test(aiDocument?.model ?? "") ? "Gemini 생성" : "AI 생성";
   return <section aria-labelledby="ops-report-title" data-tour-id="ops-radar-report" className="rounded-lg border border-slate-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 id="ops-report-title" className="font-semibold text-slate-900">보고 요약</h2><p className="text-xs text-slate-600">CSV와 HWPX 파일은 생성 후 브라우저로 바로 내려받습니다.</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={handleCopy} aria-live="polite" className="rounded border border-slate-300 px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{copyState === "copied" ? "복사 완료" : copyState === "manual" ? "직접 복사 필요" : "보고문 복사"}</button><button type="button" onClick={handleDownload} className="rounded bg-slate-900 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">CSV 다운로드</button><button type="button" data-testid="ops-hwpx-download" disabled={exportingHwpx || generating} onClick={handleHwpxDownload} className="rounded bg-slate-900 px-3 py-2 text-sm text-white disabled:bg-slate-400">{exportingHwpx ? "HWPX 생성 중..." : "HWPX 다운로드"}</button></div></div>{copyState === "manual" ? <div role="status" className="mt-3 rounded border border-amber-300 bg-amber-50 p-3"><p className="text-sm font-medium text-amber-950">자동 복사가 차단되었습니다. 선택된 내용을 Ctrl/Cmd+C로 복사하세요.</p><textarea ref={manualCopyRef} aria-label="보고문 직접 복사" readOnly value={reportText} onFocus={(event) => event.currentTarget.select()} className="mt-2 h-32 w-full resize-y rounded border border-amber-400 bg-white p-2 text-sm text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700" /></div> : null}<p className="mt-3 text-sm leading-6 text-slate-700">{report.summary}</p><div className="mt-3 overflow-x-auto"><table className="min-w-[620px] w-full text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-600"><tr><th className="p-2">우선 조치</th><th className="p-2">담당</th><th className="p-2">기한</th></tr></thead><tbody>{report.actions.map((action) => <tr key={action.taskId} className="border-t border-slate-100"><td className="p-2"><span className="font-medium">{action.task}</span><br />{action.action}</td><td className="p-2">{action.owner}</td><td className="p-2">{action.dueDate}</td></tr>)}</tbody></table></div>
 
+    <section id="ops-sources" aria-labelledby="sources-title" className="mt-4 scroll-mt-4 rounded border border-slate-200 p-3 text-sm">
+      <h3 id="sources-title" className="font-semibold">보고 수치 근거</h3>
+      <p className="mt-1 text-xs leading-5 text-slate-600">모의 기준일 {OPS_RADAR_TODAY} · 업무명을 누르면 해당 업무로 이동합니다. 복사와 HWPX에 아래 근거가 포함됩니다.</p>
+      <dl className="mt-3 divide-y divide-slate-200">
+        {reportSources(result).map(row => <div key={row.label} className="grid items-center gap-2 py-2 sm:grid-cols-[16rem_1fr]">
+          <dt className="break-words font-medium">{row.label} {row.items.length}건<span className="mt-0.5 block text-xs font-normal text-slate-600">{row.rule}</span></dt>
+          <dd className="flex min-w-0 flex-wrap gap-2 text-xs">{row.items.length ? row.items.map(t =>
+            <a href="#ops-task-editor-title" key={t.id} onClick={() => onSelect(t.id)}
+              className="break-all rounded bg-blue-50 px-2 py-2 font-medium text-blue-900 hover:underline">{t.title || "제목 없음"}</a>
+          ) : "해당 없음"}</dd>
+        </div>)}
+      </dl>
+    </section>
     <div data-testid="ops-ai-report" className="mt-5 border-t border-slate-200 pt-4">
       <h3 className="font-semibold text-slate-900">보고문 생성</h3>
       <p className="mt-1 text-sm text-slate-600">현재 화면의 업무·선후행·병목 내용을 그대로 보고 문안으로 정리합니다.</p>
