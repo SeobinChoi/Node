@@ -138,7 +138,10 @@ function Candidates({ c, save, notify }: Props) {
               : undefined
           }
         >
-          <div className="line">
+          <div
+            className="line"
+            data-guide-with={item.selected ? "register" : undefined}
+          >
             <input
               data-guide="pick"
               aria-label={"후보 " + (i + 1) + " 선택"}

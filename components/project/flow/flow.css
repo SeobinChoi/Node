@@ -515,6 +515,14 @@ html:has(.demo-intro[open]) {
   color: #657989;
   margin: 4px 0 0;
 }
+/* Actions stay in view while the text above scrolls on short screens. */
+.flow .demo-intro .intro-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 12px -8px 0;
+  padding: 8px 8px 10px;
+  background: #fff;
+}
 .flow .demo-intro mark {
   background: none;
   color: #a14a00;
@@ -646,6 +654,10 @@ html:has(.demo-intro[open]) {
 .flow .guide-terms {
   margin: 8px 0 0;
 }
+.flow .guide-terms dl {
+  max-height: 24dvh;
+  overflow-y: auto;
+}
 .flow .guide-terms div {
   margin-top: 6px;
   font-size: 13px;
@@ -697,6 +709,20 @@ html:has(.demo-intro[open]) {
 }
 
 @media (max-height: 520px) {
+  .flow .intro-body {
+    padding-bottom: 0;
+  }
+  .flow .demo-intro .intro-actions {
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .flow .demo-intro .intro-actions button {
+    flex: 1;
+    min-height: 42px;
+    margin: 0;
+    font-size: 14px;
+  }
   .flow.guided [data-guide="memo"] {
     max-height: 160px;
   }

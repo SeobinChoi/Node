@@ -146,7 +146,7 @@ function isDone(id: StepId, c: Case, opened: boolean) {
     case "adopt":
       return !c.draft && c.decisions.length > 0;
     case "source":
-      return opened || c.reviewed;
+      return opened;
     case "check":
       return c.reviewed;
     case "keep":
@@ -160,7 +160,7 @@ function locate(c: Case, page: number, opened: boolean) {
   if (i < 0) {
     // A case saved before this field existed: continue from its real state.
     i = c.tasks.length
-      ? STEPS.findIndex((s) => s.id !== "memo" && !isDone(s.id, c, false))
+      ? STEPS.findIndex((s) => s.id !== "memo" && !isDone(s.id, c, c.reviewed))
       : 0;
     if (i < 0) i = STEPS.length - 1;
   }
@@ -312,6 +312,30 @@ export function guideView(c: Case, page: number, opened = false): GuideView {
       );
     }
     case "preview": {
+      if (done && !c.draft) {
+        // Looking back after the decision: nothing here is a trial any more.
+        const { a, b, choice } = c.decisions[0];
+        const kept = "결정한 내용은 이 단계를 다시 봐도 그대로입니다.";
+        const old = a.find((t) =>
+          b.some((x) => x.id === t.id && x.dueDate !== t.dueDate),
+        );
+        if (choice === "A")
+          return make(
+            "바꾸지 않기로 결정했습니다",
+            "A안을 골라 업무는 바꾸기 전 그대로입니다. " + kept,
+          );
+        return make(
+          "변경안을 이미 반영했습니다",
+          (old
+            ? quote(old.title) +
+              "의 마감일이 " +
+              day(old.dueDate) +
+              "에서 " +
+              day(b.find((x) => x.id === old.id)!.dueDate) +
+              "로 바뀌었습니다. "
+            : "B안의 내용이 업무에 반영됐습니다. ") + kept,
+        );
+      }
       if (done)
         return make(
           "시험용 변경안이 만들어졌습니다",
@@ -460,6 +484,13 @@ export function guideView(c: Case, page: number, opened = false): GuideView {
       );
   }
 }
+
+// Shown when the step's control is missing or locked after an off-script change.
+export const STUCK = {
+  title: "화면이 예시와 달라졌습니다",
+  body: "이 단계의 버튼이 없거나 잠겨 있습니다. 방금 바꾼 내용을 되돌리거나 ‘사용법’에서 새 예시로 다시 시작하세요.",
+  action: { kind: "restart", label: "예시로 다시 시작" } as GuideAction,
+};
 
 export const RECAP: [string, string][] = [
   ["문서지원", "회의 메모에서 할 일을 골라 업무로 등록합니다."],

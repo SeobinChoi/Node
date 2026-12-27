@@ -453,12 +453,13 @@ test("scrolling is instant under reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
-    const real = window.scrollBy.bind(window);
+    const real = window.scrollTo.bind(window);
     const log: unknown[] = ((window as unknown as { log: unknown[] }).log = []);
-    window.scrollBy = ((o: ScrollToOptions) => {
+    window.scrollTo = ((o: ScrollToOptions | number, y?: number) => {
+      if (typeof o === "number") return real(o, y ?? 0);
       log.push(o.behavior);
       real(o);
-    }) as typeof window.scrollBy;
+    }) as typeof window.scrollTo;
   });
   await page.goto(routes[0]);
   await page.getByRole("button", { name: "따라 하기 시작" }).click();
@@ -469,4 +470,197 @@ test("scrolling is instant under reduced motion", async ({ page }) => {
   );
   expect(log.length).toBeGreaterThan(0);
   expect(new Set(log)).toEqual(new Set(["instant"]));
+});
+
+// Regressions from the independent review.
+async function begin(
+  page: Page,
+  size = { width: 1440, height: 900 },
+  patient = false,
+) {
+  await page.setViewportSize(size);
+  await page.goto(routes[0]);
+  await page.getByRole("button", { name: "따라 하기 시작" }).click();
+  // Reading until the scroll ends leaves step 3 at a different position.
+  if (patient) await settle(page);
+  await inCard(page, "다음").click();
+  await expect(card(page)).toContainText("3 / 8");
+}
+// Runs the scripted path as far as step n.
+async function reach(
+  page: Page,
+  n: number,
+  size?: { width: number; height: number },
+) {
+  await begin(page, size);
+  for (const step of [3, 4, 5, 6, 7, 7.5]) {
+    if (step >= n) return;
+    if (step === 5) await inCard(page, "기한 변경안 보기").click();
+    else await target(page).click();
+    await inCard(page, "다음").click();
+    await expect(card(page)).toContainText(
+      Math.floor(step === 7 ? 7 : step + 1) + " / 8",
+    );
+    if (step === 7)
+      await expect(card(page).getByRole("heading")).toContainText("확인란");
+  }
+}
+const reachable = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return r.top >= 0 && r.bottom <= innerHeight && el.contains(hit);
+};
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 320, height: 568 },
+])
+  test(`step 3 shows which tasks are checked at ${size.width}`, async ({
+    page,
+  }) => {
+    await begin(page, size, true);
+    await checkTarget(page);
+    for (const n of [1, 2])
+      expect(await page.getByLabel(`후보 ${n} 선택`).evaluate(reachable)).toBe(
+        true,
+      );
+  });
+
+test("이전 after adopting describes the applied decision", async ({ page }) => {
+  await reach(page, 6);
+  await target(page).click();
+  await inCard(page, "이전").click();
+  await expect(card(page)).toContainText("5 / 8");
+  await expect(card(page)).toContainText(
+    "‘자료집 교정’의 마감일이 12월 12일에서 12월 15일로 바뀌었습니다",
+  );
+  await expect(card(page)).not.toContainText("아직");
+  await expect(page.getByText("v2 · B안 채택")).toBeVisible();
+  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "0", "1"]);
+  await inCard(page, "다음").click();
+  await expect(card(page)).toContainText("B안으로 결정했습니다");
+});
+
+test("an open glossary never traps the button on a short screen", async ({
+  page,
+}) => {
+  await reach(page, 6, { width: 568, height: 320 });
+  await card(page).getByText("낱말 풀이").click();
+  await settle(page);
+  const locate = card(page).getByRole("button", { name: "표시된 곳으로 이동" });
+  await locate.focus();
+  await page.keyboard.press("Enter");
+  await checkTarget(page);
+  await target(page).click();
+  await expect(inCard(page, "다음")).toBeEnabled();
+});
+
+test("ticking the review box does not count as opening a source", async ({
+  page,
+}) => {
+  await reach(page, 7);
+  await page.getByLabel("원문과 집계").check();
+  await expect(inCard(page, "다음")).toBeDisabled();
+  await expect(card(page).getByRole("heading")).toHaveText(
+    "표시된 업무 이름을 누르세요",
+  );
+  await target(page).click();
+  await inCard(page, "다음").click();
+  await expect(card(page).getByRole("heading")).toHaveText("확인을 마쳤습니다");
+});
+
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 720, height: 450 },
+  { width: 320, height: 568 },
+])
+  test(`the recap opens with its actions in view at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await reach(page, 8, size);
+    await target(page).click();
+    await inCard(page, "완료").click();
+    const use = page.getByRole("button", { name: "직접 사용해 보기" });
+    await expect(use).toBeFocused();
+    expect(await use.evaluate(reachable)).toBe(true);
+    expect(
+      await page.getByRole("button", { name: "다시 보기" }).evaluate(reachable),
+    ).toBe(true);
+  });
+
+const offScript: [string, number, (page: Page) => Promise<void>][] = [
+  [
+    "a task that needs approval",
+    4,
+    async (page) => {
+      for (const n of [0, 1]) {
+        await page
+          .getByRole("button", { name: "수정", exact: true })
+          .nth(n)
+          .click();
+        await page.getByLabel("검토 절차").selectOption("approval_pending");
+        await page.getByRole("button", { name: "수정 저장" }).click();
+      }
+    },
+  ],
+  [
+    "a filter that leaves only a blocked task",
+    4,
+    async (page) => {
+      await page
+        .getByRole("button", { name: "수정", exact: true })
+        .first()
+        .click();
+      await page.getByRole("checkbox", { name: "자료집 교정" }).check();
+      await page.getByRole("button", { name: "수정 저장" }).click();
+      await page.getByLabel("담당 필터").selectOption("교육팀");
+    },
+  ],
+  [
+    "a comparison that cannot be adopted",
+    6,
+    async (page) => {
+      await page.getByLabel("비교할 업무").selectOption("T-001");
+      await page.getByRole("checkbox", { name: "자료집 교정" }).check();
+    },
+  ],
+  [
+    "a report week without tasks",
+    7,
+    async (page) => {
+      await page.getByRole("link", { name: "사후조치" }).click();
+      await page.getByRole("button", { name: "완료 처리" }).click();
+      await page.getByRole("link", { name: "행정문서" }).click();
+      await page.getByLabel(/보고 주 시작일/).fill("2026-11-30");
+    },
+  ],
+];
+for (const [name, step, derail] of offScript)
+  test(
+    "a missing or locked control offers a way on: " + name,
+    async ({ page }) => {
+      await reach(page, step);
+      await derail(page);
+      await expect(card(page).getByRole("heading")).toHaveText(
+        "화면이 예시와 달라졌습니다",
+      );
+      await expect(target(page)).toHaveCount(0);
+      await expect(inCard(page, "표시된 곳으로 이동")).toHaveCount(0);
+      await expect(card(page)).toContainText("‘사용법’");
+      await inCard(page, "예시로 다시 시작").click();
+      await expect(page).toHaveURL(routes[0]);
+      await expect(card(page)).toContainText("2 / 8");
+    },
+  );
+
+test("undoing an off-script change brings the step back", async ({ page }) => {
+  await reach(page, 6);
+  await page.getByLabel("비교할 업무").selectOption("T-001");
+  const need = page.getByRole("checkbox", { name: "자료집 교정" });
+  await need.check();
+  await expect(target(page)).toHaveCount(0);
+  await need.uncheck();
+  await expect(card(page).getByRole("heading")).toContainText("B안 채택");
+  await checkTarget(page);
 });

@@ -27,6 +27,7 @@ import {
   previewChange,
   RECAP,
   STEPS,
+  STUCK,
   subject,
   TOTAL,
 } from "./guide-steps";
@@ -110,18 +111,20 @@ export function DemoIntro({
           </li>
         ))}
       </ol>
-      <button type="button" className="primary intro-start" onClick={start}>
-        따라 하기 시작 <ArrowRight size={19} />
-      </button>
-      <button className="intro-skip" type="button" onClick={dismiss}>
-        {returning ? "하던 작업 계속하기" : "혼자 둘러보기"}
-      </button>
       <small>
         {returning
           ? "새 예시로 시작하며, 지금까지 한 작업은 이 탭에 그대로 남습니다."
           : "연습용으로 만든 가짜 자료이니 잘못 눌러도 괜찮습니다."}{" "}
         실제 자료는 입력하지 마세요.
       </small>
+      <div className="intro-actions">
+        <button type="button" className="primary intro-start" onClick={start}>
+          따라 하기 시작 <ArrowRight size={19} />
+        </button>
+        <button className="intro-skip" type="button" onClick={dismiss}>
+          {returning ? "하던 작업 계속하기" : "혼자 둘러보기"}
+        </button>
+      </div>
     </Modal>
   );
 }
@@ -156,15 +159,17 @@ export function DemoRecap({
         직접 해 보려면 ‘문서지원’ 화면에서 ‘새 사례’를 누르고 꾸며 낸 메모를
         적어 보세요.
       </p>
-      <button type="button" className="primary intro-start" onClick={use}>
-        직접 사용해 보기 <ArrowRight size={19} />
-      </button>
-      <button className="intro-skip" type="button" onClick={replay}>
-        다시 보기
-      </button>
       <small>
         탭을 닫으면 만든 자료가 모두 사라집니다. 실제 자료는 입력하지 마세요.
       </small>
+      <div className="intro-actions">
+        <button type="button" className="primary intro-start" onClick={use}>
+          직접 사용해 보기 <ArrowRight size={19} />
+        </button>
+        <button className="intro-skip" type="button" onClick={replay}>
+          다시 보기
+        </button>
+      </div>
     </Modal>
   );
 }
@@ -172,6 +177,10 @@ export function DemoRecap({
 const EDGE = 12;
 const isTyping = (el: Element | null) =>
   !!el?.matches("textarea, select, input:not([type=checkbox])");
+const controlOf = (el: HTMLElement | null) =>
+  el?.matches("button, input, textarea, summary")
+    ? el
+    : (el?.querySelector<HTMLElement>("input, textarea, button") ?? null);
 
 type GuideProps = Props & {
   step: number;
@@ -197,9 +206,11 @@ export function DemoGuide({
   const target = useRef<HTMLElement | null>(null);
   const placed = useRef(false);
   const [opened, setOpened] = useState(false);
-  const view = guideView(c, page, opened);
-  const { index, id, done } = view;
-  const { target: wanted, look } = view;
+  const [stuck, setStuck] = useState(false);
+  const terms = useRef<HTMLDetailsElement>(null);
+  const plan = guideView(c, page, opened);
+  const { index, id, done, target: wanted, look } = plan;
+  const view = stuck ? { ...plan, ...STUCK, terms: [] } : plan;
 
   // Direct style writes keep the card in step with scrolling without rerendering.
   const place = useCallback(() => {
@@ -257,43 +268,68 @@ export function DemoGuide({
     el.toggleAttribute("data-away", away);
   }, []);
 
-  const reveal = useCallback(() => {
-    const spot = target.current;
-    const el = card.current;
-    if (!spot || !el) return;
-    place();
-    const free =
-      (el.dataset.docked === undefined
-        ? window.innerHeight
-        : el.getBoundingClientRect().top) - EDGE;
-    const own = spot.getBoundingClientRect();
-    const panel = (spot.closest(".panel") ?? spot).getBoundingClientRect();
-    // Show as much context as fits: the panel, the list entry, or the control.
-    const entry = spot.closest(".entry")?.getBoundingClientRect();
-    const box =
-      [panel, entry].find((b) => b && b.height <= free - EDGE * 2) ?? own;
-    if (box.top >= EDGE && box.bottom <= free) return;
-    const low = own.top - panel.top > panel.height / 2;
-    const delta =
-      box === own && low && own.height < free - EDGE
-        ? own.bottom - free + EDGE
-        : box.top - EDGE * 2;
-    window.scrollBy({
-      top: delta,
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    });
-  }, [place]);
+  const reveal = useCallback(
+    (instant = false) => {
+      const spot = target.current;
+      const el = card.current;
+      if (!spot || !el) return;
+      place();
+      const free =
+        (el.dataset.docked === undefined
+          ? window.innerHeight
+          : el.getBoundingClientRect().top) - EDGE;
+      const own = spot.getBoundingClientRect();
+      const panel = (spot.closest(".panel") ?? spot).getBoundingClientRect();
+      const entry = spot.closest(".entry")?.getBoundingClientRect();
+      // Rows the visitor has to read before pressing, such as checked candidates.
+      const rows = Array.from(
+        document.querySelectorAll(
+          '[data-guide-with="' + spot.dataset.guide + '"]',
+        ),
+        (el) => el.getBoundingClientRect(),
+      );
+      const top = Math.min(own.top, ...rows.map((r) => r.top));
+      const bottom = Math.max(own.bottom, ...rows.map((r) => r.bottom));
+      const group = rows.length ? { top, bottom, height: bottom - top } : null;
+      // Show as much context as fits, down to the control alone.
+      const box =
+        [panel, group, entry].find((b) => b && b.height <= free - EDGE) ?? own;
+      if (box.top >= EDGE && box.bottom <= free) return;
+      const low = own.top - panel.top > panel.height / 2;
+      const delta =
+        box === own && low && own.height < free - EDGE
+          ? own.bottom - free + EDGE
+          : box.top - Math.min(EDGE * 2, Math.max(EDGE, free - box.height));
+      // Absolute, so a press during an earlier smooth scroll cannot overshoot.
+      window.scrollTo({
+        top: window.scrollY + delta,
+        behavior:
+          instant || matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+      });
+    },
+    [place],
+  );
 
   // Stage controls remount as the case changes, so look the target up each render.
-  useLayoutEffect(() => {
+  const find = () => {
     const spot = wanted
       ? document.querySelector<HTMLElement>(
           '.flow [data-guide="' + wanted + '"]',
         )
       : null;
-    target.current = spot;
+    const control = controlOf(spot);
+    const lost =
+      !!wanted && !look && (!control || control.matches(":disabled"));
+    setStuck(lost);
+    target.current = lost ? null : spot;
+    return target.current;
+  };
+  useLayoutEffect(() => {
+    // Whether the control is usable is only known from the committed DOM.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const spot = find();
     spot?.setAttribute("data-guide-active", look ? "look" : "press");
     place();
     return () => spot?.removeAttribute("data-guide-active");
@@ -323,9 +359,12 @@ export function DemoGuide({
   useEffect(() => {
     head.current?.focus({ preventScroll: true });
   }, [index]);
+  // Arriving from another page needs no animation.
+  const arrived = useRef(false);
   useEffect(() => {
-    if (wanted) reveal();
-  }, [index, wanted, reveal]);
+    if (wanted && !stuck) reveal(!arrived.current);
+    arrived.current = true;
+  }, [index, wanted, stuck, reveal]);
   // Acting often disables or removes the control, so hand focus to 다음.
   const was = useRef({ index, done });
   useEffect(() => {
@@ -414,7 +453,7 @@ export function DemoGuide({
         <p id="guide-body">{view.body}</p>
       </div>
       <p className="sr-only" role="status">
-        {done ? view.title : ""}
+        {done || stuck ? view.title : ""}
       </p>
       {failed && (
         <p role="alert" className="guide-warn">
@@ -423,7 +462,12 @@ export function DemoGuide({
         </p>
       )}
       {view.terms.length > 0 && (
-        <details key={id} className="guide-terms">
+        <details
+          key={id}
+          ref={terms}
+          className="guide-terms"
+          onToggle={() => reveal()}
+        >
           <summary>낱말 풀이</summary>
           <dl>
             {view.terms.map(([word, text]) => (
@@ -446,17 +490,15 @@ export function DemoGuide({
             이전
           </button>
         )}
-        {wanted && (
+        {wanted && !stuck && (
           <button
             type="button"
             className="guide-locate"
             onClick={() => {
+              // The control matters more than an open glossary.
+              if (terms.current) terms.current.open = false;
               reveal();
-              const spot = target.current;
-              const control = spot?.matches("button, input, textarea, summary")
-                ? spot
-                : spot?.querySelector<HTMLElement>("input, textarea, button");
-              control?.focus({ preventScroll: true });
+              controlOf(target.current)?.focus({ preventScroll: true });
             }}
           >
             <Crosshair size={15} />
