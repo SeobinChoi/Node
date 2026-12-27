@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Upgrade the integrated demo guidance to an eight-step beginner tutorial with highlighted controls, replay and recap.
+- [ ] Deploy the beginner tutorial to production after review and explicit owner approval.
 - [x] Run DB-backed functional e2e after local Docker/Postgres is available or explicit remote Supabase mutation is approved.
 - [x] Complete approved remote Supabase DB-backed e2e and Chrome browser verification after fixing route, dependency, and graph layout issues.
 - [x] Resolve remaining moderate npm audit advisories without force downgrades and re-run verification.

@@ -17,6 +17,7 @@ import {
   evaluate,
   formats,
   fromLines,
+  hasTypedCounts,
   register,
   reportData,
   taskList,
@@ -91,6 +92,7 @@ function Candidates({ c, save, notify }: Props) {
             직접 추가
           </button>{" "}
           <button
+            data-guide="register"
             className="primary"
             disabled={
               c.method === "메모 수정 중" ||
@@ -126,9 +128,19 @@ function Candidates({ c, save, notify }: Props) {
         <p>검토할 후보가 없습니다. 메모에서 불러오거나 직접 추가하세요.</p>
       )}
       {remaining.map((item, i) => (
-        <div key={item.candidateId} className="entry">
+        <div
+          key={item.candidateId}
+          className="entry"
+          data-guide={
+            item.selected &&
+            (!item.title.trim() || !item.owner.trim() || !item.dueDate)
+              ? "candidate-fix"
+              : undefined
+          }
+        >
           <div className="line">
             <input
+              data-guide="pick"
               aria-label={"후보 " + (i + 1) + " 선택"}
               type="checkbox"
               checked={item.selected}
@@ -282,6 +294,7 @@ export function Memo(props: Props) {
           작성합니다.
         </p>
         <textarea
+          data-guide="memo"
           aria-label="회의 메모"
           maxLength={4000}
           rows={8}
@@ -300,6 +313,7 @@ export function Memo(props: Props) {
         />
         <div className="line">
           <button
+            data-guide="make-candidates"
             disabled={!c.memo.trim()}
             onClick={() => replace(fromLines(c.memo), "줄별 정리")}
           >
@@ -401,7 +415,7 @@ function Edit({
             onChange={(e) => onChange({ owner: e.target.value })}
           />
         </label>
-        <label>
+        <label data-guide="due">
           기한
           <input
             type="date"
@@ -506,6 +520,7 @@ function TaskCard({ t, c, save, notify }: Props & { t: Item }) {
           <div className="line">
             <button onClick={() => set(undefined)}>취소</button>
             <button
+              data-guide="edit-save"
               className="primary"
               onClick={() => update(edit, "업무 수정")}
             >
@@ -519,6 +534,7 @@ function TaskCard({ t, c, save, notify }: Props & { t: Item }) {
             수정
           </button>
           <button
+            data-guide={t.state === "open" && !blocked ? "complete" : undefined}
             disabled={(blocked && !done) || !!c.draft || !!c.editing}
             onClick={() => {
               if (!done && t.state === "approval_pending") {
@@ -609,6 +625,7 @@ export function Actions(props: Props) {
             </h3>
             {c.tasks.length ? (
               <button
+                data-guide="filter-reset"
                 onClick={() => save({ ...c, filter: "전체", person: "전체" })}
               >
                 필터 초기화
@@ -775,7 +792,7 @@ export function Compare({ c, save, notify, go }: Props) {
           )}
           {c.draft && (
             <>
-              <label>
+              <label data-guide="reason">
                 채택 사유
                 <input
                   maxLength={100}
@@ -786,6 +803,7 @@ export function Compare({ c, save, notify, go }: Props) {
               </label>
               <div className="line">
                 <button
+                  data-guide="cancel-compare"
                   onClick={() => {
                     save({ ...c, draft: undefined, reason: "" });
                   }}
@@ -794,6 +812,7 @@ export function Compare({ c, save, notify, go }: Props) {
                 </button>
                 {(["A", "B"] as const).map((x) => (
                   <button
+                    data-guide={x === "B" ? "adopt" : undefined}
                     className={x === "B" ? "primary" : ""}
                     key={x}
                     disabled={!reason.trim() || bad || !changes.length}
@@ -872,7 +891,7 @@ export function Report({ c, save, notify, go }: Props) {
   const end = weekEnd(c.monday);
   const invalid = weekly && (!end || end > TODAY);
   const text = "[합성 자료 · 시연용 초안]\n" + body;
-  const numbers = /\d+\s*(건|명|개|%|회)/.test(c.note);
+  const numbers = hasTypedCounts(c.note);
   const ready = c.reviewed && !numbers && !invalid && c.tasks.length > 0;
   async function exportFile() {
     setBusy(true);
@@ -932,7 +951,7 @@ export function Report({ c, save, notify, go }: Props) {
             ))}
           </div>
           {weekly && (
-            <label>
+            <label data-guide="monday">
               보고 주 시작일 · 월요일
               <input
                 type="date"
@@ -951,7 +970,7 @@ export function Report({ c, save, notify, go }: Props) {
           ) : (
             <pre className="paper">{text}</pre>
           )}
-          <label>
+          <label data-guide="note">
             검토 의견
             <textarea
               maxLength={500}
@@ -969,7 +988,7 @@ export function Report({ c, save, notify, go }: Props) {
               건수·인원·비율은 자동 집계만 사용하세요.
             </p>
           )}
-          <label className="line">
+          <label className="line" data-guide="check">
             <input
               type="checkbox"
               disabled={numbers || invalid || !c.tasks.length}
@@ -1001,6 +1020,7 @@ export function Report({ c, save, notify, go }: Props) {
               {busy ? "변환 중" : "HWPX"}
             </button>
             <button
+              data-guide="keep"
               className="primary"
               disabled={!ready}
               onClick={() => {
@@ -1048,7 +1068,7 @@ export function Report({ c, save, notify, go }: Props) {
               </h3>
               {tasks.map((t) => (
                 <details key={t.id}>
-                  <summary>
+                  <summary data-guide="source">
                     {t.id} · {t.title}
                   </summary>
                   <p>

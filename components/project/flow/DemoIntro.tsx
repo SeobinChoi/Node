@@ -1,24 +1,87 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  ArrowLeft,
   ArrowRight,
   BookOpenText,
+  Check,
   ChevronRight,
+  CircleHelp,
+  Crosshair,
   Files,
   Layers,
   ListChecks,
-  Play,
   X,
 } from "lucide-react";
 import type { Props } from "./FlowShell";
+import {
+  guideView,
+  previewChange,
+  RECAP,
+  STEPS,
+  subject,
+  TOTAL,
+} from "./guide-steps";
 
 const steps = [
   { icon: BookOpenText, action: "메모 확인" },
   { icon: ListChecks, action: "업무 처리" },
-  { icon: Layers, action: "대안 비교" },
+  { icon: Layers, action: "전후 비교" },
   { icon: Files, action: "주간보고" },
 ];
+
+function Modal({
+  label,
+  close,
+  children,
+}: {
+  label: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    el.querySelector<HTMLElement>(".intro-start")?.focus({
+      preventScroll: true,
+    });
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="demo-intro"
+      aria-labelledby="intro-title"
+      aria-describedby="intro-summary"
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="intro-body">
+        <div className="intro-top">
+          <span>
+            <CircleHelp size={16} />
+            {label}
+          </span>
+          <button type="button" onClick={close} aria-label="안내 닫기">
+            <X size={21} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
 
 export function DemoIntro({
   start,
@@ -29,167 +92,398 @@ export function DemoIntro({
   dismiss: () => void;
   returning: boolean;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const primary = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    primary.current?.focus({ preventScroll: true });
-    return () => el.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="demo-intro"
-      aria-labelledby="intro-title"
-      aria-describedby="intro-summary"
-      onCancel={dismiss}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) dismiss();
-      }}
-    >
-      <div className="intro-body">
-        <div className="intro-top">
-          <span>
-            <Play size={14} fill="currentColor" />
-            업무지원 통합 시연
-          </span>
-          <button type="button" onClick={dismiss} aria-label="안내 닫기">
-            <X size={21} />
-          </button>
-        </div>
-        <h2 id="intro-title">회의 메모부터 주간보고까지</h2>
-        <p id="intro-summary">
-          ‘교육 준비 회의’ 예시로 업무를 등록하고 기한을 바꾼 뒤, 보고서에
-          어떻게 반영되는지 확인해 보세요.
-        </p>
-        <ol aria-label="시연 순서">
-          {steps.map(({ icon: Icon, action }, i) => (
-            <li key={action}>
-              <Icon size={24} strokeWidth={1.8} />
-              {action}
-              {i < steps.length - 1 && (
-                <ChevronRight className="intro-arrow" size={16} />
-              )}
-            </li>
-          ))}
-        </ol>
-        <button
-          ref={primary}
-          type="button"
-          className="primary intro-start"
-          onClick={start}
-        >
-          통합 시연 시작 <ArrowRight size={19} />
-        </button>
-        <button className="intro-skip" type="button" onClick={dismiss}>
-          {returning ? "현재 작업 이어가기" : "직접 둘러보기"}
-        </button>
-        <small>
-          {returning
-            ? "새 예시로 시작해도 기존 작업은 이 탭에 남습니다."
-            : "로그인 없이 합성 자료로 진행하며, 작업은 현재 탭에만 보관됩니다."}
-        </small>
-      </div>
-    </dialog>
+    <Modal label={"사용법 · 1 / " + TOTAL} close={dismiss}>
+      <h2 id="intro-title">회의 메모부터 주간보고까지</h2>
+      <p id="intro-summary">
+        회의에서 적은 메모가 보고서가 되는 과정을 예시로 따라 해 봅니다. 화면에{" "}
+        <mark>주황색 테두리</mark>로 표시된 버튼을 안내대로 누르면 됩니다.
+      </p>
+      <ol aria-label="진행 순서">
+        {steps.map(({ icon: Icon, action }, i) => (
+          <li key={action}>
+            <Icon size={24} strokeWidth={1.8} />
+            {action}
+            {i < steps.length - 1 && (
+              <ChevronRight className="intro-arrow" size={16} />
+            )}
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="primary intro-start" onClick={start}>
+        따라 하기 시작 <ArrowRight size={19} />
+      </button>
+      <button className="intro-skip" type="button" onClick={dismiss}>
+        {returning ? "하던 작업 계속하기" : "혼자 둘러보기"}
+      </button>
+      <small>
+        {returning
+          ? "새 예시로 시작하며, 지금까지 한 작업은 이 탭에 그대로 남습니다."
+          : "연습용으로 만든 가짜 자료이니 잘못 눌러도 괜찮습니다."}{" "}
+        실제 자료는 입력하지 마세요.
+      </small>
+    </Modal>
   );
 }
 
-export function DemoGuide({ step, c, save, go }: Props & { step: number }) {
-  const open = c.tasks.find((t) => t.state !== "completed") ?? c.tasks[0];
-  const target = c.tasks.find((t) => t.id === "T-002") ?? open;
-  const hasResult = !!c.decisions.length;
-  let hint = "업무명과 기한을 확인하고 ‘선택 항목 등록’을 누르세요.";
-  let next: number | undefined;
-  let preset = false;
-  if (!c.tasks.length && step !== 0) {
-    hint = "먼저 문서지원에서 조치 후보를 등록하세요.";
-    next = 0;
-  } else if (step === 0 && c.tasks.length) {
-    hint = "등록한 업무를 사후조치에서 확인하세요.";
-    next = 1;
-  } else if (step === 1) {
-    if (c.draft) {
-      hint = "검토 중인 변경안을 확인하세요.";
-      next = 2;
-    } else if (c.editing) {
-      hint = "업무 수정을 저장하거나 취소하세요.";
-    } else if (c.tasks.some((t) => t.state === "completed")) {
-      hint = "완료 상태가 반영됐습니다. 다음은 기한 변경 전후의 비교입니다.";
-      next = 2;
-    } else hint = "조치 목록에서 첫 번째 업무의 ‘완료 처리’를 누르세요.";
-  } else if (step === 2) {
-    if (c.editing) {
-      hint = "사후조치에서 수정을 먼저 마치세요.";
-      next = 1;
-    } else if (c.draft)
-      hint = "기준 A와 수정 B의 차이를 확인하고 ‘B안 채택’을 누르세요.";
-    else if (hasResult) {
-      hint = "선택한 안을 반영했습니다. 보고서에서 업무별 근거를 확인하세요.";
-      next = 3;
-    } else {
-      hint = "‘" + target.title + "’의 기한을 바꿔 지표를 비교해 보세요.";
-      preset = true;
-    }
-  } else if (step === 3) {
-    hint = c.reports.length
-      ? "검토본을 이 탭에 보관했습니다. 필요하면 HWPX로 내려받으세요."
-      : c.reviewed
-        ? "‘검토본 보관’을 눌러 현재 보고서를 이 탭에 남기세요."
-        : "보고 수치 근거에서 원문을 열고, 대조를 마친 뒤 확인란을 선택하세요.";
-  }
-  function preview() {
-    const dueDate =
-      target.dueDate === "2026-12-10" ? "2026-12-15" : "2026-12-10";
-    save({
-      ...c,
-      selectedId: target.id,
-      reason: target.title + " 기한 정정",
-      draft: {
-        base: c.version,
-        a: c.tasks,
-        b: c.tasks.map((t) => (t.id === target.id ? { ...t, dueDate } : t)),
-      },
-    });
-  }
+export function DemoRecap({
+  replay,
+  use,
+  close,
+}: {
+  replay: () => void;
+  use: () => void;
+  close: () => void;
+}) {
   return (
-    <section className="demo-guide" aria-label="통합 시연 안내">
-      <div className="guide-copy">
-        <b>통합 시연 {step + 1} / 4</b>
-        <p aria-live="polite">{hint}</p>
-      </div>
-      {step === 0 && !c.tasks.length && (
-        <button
-          className="jump-candidates"
-          onClick={() =>
-            document
-              .getElementById("candidates")
-              ?.scrollIntoView({ block: "start" })
-          }
-        >
-          조치 후보 보기
-        </button>
-      )}
-      {preset && (
-        <button className="primary" onClick={preview}>
-          기한 변경안 보기
-          <ArrowRight size={16} />
-        </button>
-      )}
-      {next !== undefined && (
-        <button className="primary" onClick={() => go(next)}>
-          {["문서지원으로", "사후조치로", "과업상황으로", "행정문서로"][next]}{" "}
-          이동
-          <ArrowRight size={16} />
-        </button>
-      )}
-      <button
-        type="button"
-        className="end-guide"
-        onClick={() => save({ ...c, guided: false })}
-      >
-        {step === 3 && c.reports.length ? "시연 마치기" : "안내 종료"}
+    <Modal label="사용법 · 완료" close={close}>
+      <h2 id="intro-title">끝까지 해 보셨습니다</h2>
+      <p id="intro-summary">네 화면에서 하는 일을 정리하면 이렇습니다.</p>
+      <ol className="recap" aria-label="배운 내용">
+        {RECAP.map(([name, text], i) => {
+          const Icon = steps[i].icon;
+          return (
+            <li key={name}>
+              <Icon size={20} strokeWidth={1.8} />
+              <span>
+                <b>{name}</b> {text}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="recap-next">
+        직접 해 보려면 ‘문서지원’ 화면에서 ‘새 사례’를 누르고 꾸며 낸 메모를
+        적어 보세요.
+      </p>
+      <button type="button" className="primary intro-start" onClick={use}>
+        직접 사용해 보기 <ArrowRight size={19} />
       </button>
+      <button className="intro-skip" type="button" onClick={replay}>
+        다시 보기
+      </button>
+      <small>
+        탭을 닫으면 만든 자료가 모두 사라집니다. 실제 자료는 입력하지 마세요.
+      </small>
+    </Modal>
+  );
+}
+
+const EDGE = 12;
+const isTyping = (el: Element | null) =>
+  !!el?.matches("textarea, select, input:not([type=checkbox])");
+
+type GuideProps = Props & {
+  step: number;
+  failed: boolean;
+  restart: () => void;
+  exit: () => void;
+  finish: () => void;
+};
+// Non-modal coach card. It rings the real control and never acts on its own.
+export function DemoGuide({
+  step: page,
+  c,
+  save,
+  go,
+  failed,
+  restart,
+  exit,
+  finish,
+}: GuideProps) {
+  const card = useRef<HTMLElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const forward = useRef<HTMLButtonElement>(null);
+  const target = useRef<HTMLElement | null>(null);
+  const placed = useRef(false);
+  const [opened, setOpened] = useState(false);
+  const view = guideView(c, page, opened);
+  const { index, id, done } = view;
+  const { target: wanted, look } = view;
+
+  // Direct style writes keep the card in step with scrolling without rerendering.
+  const place = useCallback(() => {
+    const el = card.current;
+    if (!el) return;
+    const root = el.closest<HTMLElement>(".flow")!;
+    const spot = target.current?.isConnected ? target.current : null;
+    const width = document.documentElement.clientWidth;
+    const height = window.innerHeight;
+    // Never sit on the page menu while it is on screen.
+    const menu = root.querySelector("header")!.getBoundingClientRect().bottom;
+    const clamp = (top: number) =>
+      Math.min(
+        Math.max(top, EDGE, menu + EDGE),
+        height - el.offsetHeight - EDGE,
+      ) + "px";
+    const dock = () => {
+      el.dataset.docked = "";
+      el.style.left = el.style.top = "";
+      root.style.setProperty("--guide-space", el.offsetHeight + 28 + "px");
+    };
+    if (width <= 900) dock();
+    else if (spot) {
+      delete el.dataset.docked;
+      const rect = spot.getBoundingClientRect();
+      const area = (spot.closest(".panel") ?? spot).getBoundingClientRect();
+      const w = el.offsetWidth;
+      const left =
+        area.right + EDGE + w + EDGE <= width
+          ? area.right + EDGE
+          : area.left - EDGE - w >= EDGE
+            ? area.left - EDGE - w
+            : undefined;
+      if (left === undefined) dock();
+      else {
+        el.style.left = left + "px";
+        el.style.top = clamp(rect.top + rect.height / 2 - el.offsetHeight / 2);
+        root.style.removeProperty("--guide-space");
+        placed.current = true;
+      }
+    } else if (
+      !placed.current ||
+      parseFloat(el.style.left) + el.offsetWidth > width
+    )
+      dock();
+    else el.style.top = clamp(parseFloat(el.style.top));
+    const free =
+      el.dataset.docked === undefined ? height : el.getBoundingClientRect().top;
+    const rect = spot?.getBoundingClientRect();
+    // Tall targets count as visible while a usable part of them is on screen.
+    const seen = rect
+      ? Math.min(rect.bottom, free) - Math.max(rect.top, 0)
+      : Infinity;
+    const away = !!rect && seen < Math.min(rect.height, 80);
+    el.toggleAttribute("data-away", away);
+  }, []);
+
+  const reveal = useCallback(() => {
+    const spot = target.current;
+    const el = card.current;
+    if (!spot || !el) return;
+    place();
+    const free =
+      (el.dataset.docked === undefined
+        ? window.innerHeight
+        : el.getBoundingClientRect().top) - EDGE;
+    const own = spot.getBoundingClientRect();
+    const panel = (spot.closest(".panel") ?? spot).getBoundingClientRect();
+    // Show as much context as fits: the panel, the list entry, or the control.
+    const entry = spot.closest(".entry")?.getBoundingClientRect();
+    const box =
+      [panel, entry].find((b) => b && b.height <= free - EDGE * 2) ?? own;
+    if (box.top >= EDGE && box.bottom <= free) return;
+    const low = own.top - panel.top > panel.height / 2;
+    const delta =
+      box === own && low && own.height < free - EDGE
+        ? own.bottom - free + EDGE
+        : box.top - EDGE * 2;
+    window.scrollBy({
+      top: delta,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }, [place]);
+
+  // Stage controls remount as the case changes, so look the target up each render.
+  useLayoutEffect(() => {
+    const spot = wanted
+      ? document.querySelector<HTMLElement>(
+          '.flow [data-guide="' + wanted + '"]',
+        )
+      : null;
+    target.current = spot;
+    spot?.setAttribute("data-guide-active", look ? "look" : "press");
+    place();
+    return () => spot?.removeAttribute("data-guide-active");
+  });
+  useEffect(() => {
+    let frame = 0;
+    const queue = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    const root = card.current!.closest<HTMLElement>(".flow")!;
+    const watch = new ResizeObserver(queue);
+    watch.observe(card.current!);
+    watch.observe(root);
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+      root.style.removeProperty("--guide-space");
+    };
+  }, [place]);
+
+  // A new step: read it out by focusing the card, then bring its control into view.
+  useEffect(() => {
+    head.current?.focus({ preventScroll: true });
+  }, [index]);
+  useEffect(() => {
+    if (wanted) reveal();
+  }, [index, wanted, reveal]);
+  // Acting often disables or removes the control, so hand focus to 다음.
+  const was = useRef({ index, done });
+  useEffect(() => {
+    const before = was.current;
+    was.current = { index, done };
+    if (before.index !== index || before.done || !done) return;
+    if (!isTyping(document.activeElement))
+      forward.current?.focus({ preventScroll: true });
+  }, [index, done]);
+
+  useEffect(() => {
+    const toggle = (e: Event) => {
+      const el = e.target;
+      if (
+        el instanceof HTMLDetailsElement &&
+        el.open &&
+        el.querySelector('[data-guide="source"]')
+      )
+        setOpened(true);
+    };
+    document.addEventListener("toggle", toggle, true);
+    return () => document.removeEventListener("toggle", toggle, true);
+  }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        !isTyping(document.activeElement) &&
+        !document.querySelector("dialog[open]")
+      )
+        exit();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [exit]);
+
+  // Open the comparison form on the task the card talks about.
+  const task = subject(c);
+  const align =
+    page === 2 &&
+    id === "preview" &&
+    !done &&
+    !!task &&
+    c.selectedId !== task.id;
+  useEffect(() => {
+    if (align) save({ ...c, selectedId: task!.id });
+  });
+
+  const move = (to: number) => {
+    const next = STEPS[to];
+    if (save({ ...c, guideStep: next.id }) && next.stage !== page)
+      go(next.stage);
+  };
+  const act = () => {
+    const a = view.action!;
+    if (a.kind === "go") go(a.stage);
+    else if (a.kind === "restart") restart();
+    else save(previewChange(c));
+  };
+  const last = index === STEPS.length - 1;
+  return (
+    <section ref={card} className="guide-card" aria-label="사용법 안내">
+      <div className="guide-top">
+        <b>
+          {view.no} / {TOTAL}
+        </b>
+        <progress aria-hidden="true" max={TOTAL} value={view.no} />
+        <button type="button" className="guide-exit" onClick={exit}>
+          건너뛰기
+        </button>
+      </div>
+      <div
+        ref={head}
+        className="guide-text"
+        tabIndex={-1}
+        role="group"
+        aria-label={TOTAL + "단계 중 " + view.no + "단계"}
+        aria-describedby="guide-title guide-body"
+      >
+        <h2 id="guide-title">
+          {done && <Check size={18} strokeWidth={3} aria-hidden="true" />}
+          {view.title}
+        </h2>
+        <p id="guide-body">{view.body}</p>
+      </div>
+      <p className="sr-only" role="status">
+        {done ? view.title : ""}
+      </p>
+      {failed && (
+        <p role="alert" className="guide-warn">
+          이 브라우저가 임시 저장을 막고 있어 다음 화면으로 넘어갈 수 없습니다.
+          다른 브라우저나 일반 창에서 열어 주세요.
+        </p>
+      )}
+      {view.terms.length > 0 && (
+        <details key={id} className="guide-terms">
+          <summary>낱말 풀이</summary>
+          <dl>
+            {view.terms.map(([word, text]) => (
+              <div key={word}>
+                <dt>{word}</dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+      <div className="guide-buttons">
+        {index > 0 && (
+          <button
+            type="button"
+            disabled={failed}
+            onClick={() => move(index - 1)}
+          >
+            <ArrowLeft size={15} />
+            이전
+          </button>
+        )}
+        {wanted && (
+          <button
+            type="button"
+            className="guide-locate"
+            onClick={() => {
+              reveal();
+              const spot = target.current;
+              const control = spot?.matches("button, input, textarea, summary")
+                ? spot
+                : spot?.querySelector<HTMLElement>("input, textarea, button");
+              control?.focus({ preventScroll: true });
+            }}
+          >
+            <Crosshair size={15} />
+            표시된 곳으로 이동
+          </button>
+        )}
+        {view.action && (
+          <button
+            type="button"
+            className="primary guide-act"
+            disabled={failed && view.action.kind === "go"}
+            onClick={act}
+          >
+            {view.action.label}
+          </button>
+        )}
+        <button
+          ref={forward}
+          type="button"
+          className={"guide-next" + (view.canNext ? " primary" : "")}
+          disabled={!view.canNext || (failed && !last)}
+          onClick={() => (last ? finish() : move(index + 1))}
+        >
+          {last ? "완료" : "다음"}
+          {last ? <Check size={15} /> : <ArrowRight size={15} />}
+        </button>
+      </div>
     </section>
   );
 }
