@@ -812,7 +812,7 @@ export function Compare({ c, save, notify, go }: Props) {
                 </button>
                 {(["A", "B"] as const).map((x) => (
                   <button
-                    data-guide={x === "B" ? "adopt" : undefined}
+                    data-guide={x === "B" ? "adopt" : "keep-current"}
                     className={x === "B" ? "primary" : ""}
                     key={x}
                     disabled={!reason.trim() || bad || !changes.length}

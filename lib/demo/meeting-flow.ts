@@ -5,7 +5,7 @@ import type { DemoTask } from "./ops-radar-types";
 export const TODAY = "2026-12-13";
 export const EXAMPLE = [
   "안내문 작성 | 교육팀 | 2026-12-11",
-  "자료집 교정 | 편집팀 | 2026-12-15",
+  "자료집 교정 | 편집팀 | 2026-12-12",
   "홍보물 추가 제작 검토 | 홍보팀 | 2026-12-17",
 ].join("\n");
 

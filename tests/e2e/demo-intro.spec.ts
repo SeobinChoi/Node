@@ -135,27 +135,45 @@ for (const size of sizes) {
 
     await at(5, "아래 ‘기한 변경안 보기’를 누르세요");
     await expect(card(page)).toContainText(
-      "‘자료집 교정’의 마감일이 12월 15일에서 12월 10일로",
+      "마감이 지난 ‘자료집 교정’의 마감일을 편집팀과 협의해 12월 12일에서 12월 15일로 미룬다고",
     );
     await checkTarget(page);
-    await expect(target(page).locator("input")).toHaveValue("2026-12-15");
+    await expect(target(page).locator("input")).toHaveValue("2026-12-12");
     await snap("preview");
     await inCard(page, "기한 변경안 보기").click();
     await expect(page.getByLabel("기한", { exact: true })).toHaveValue(
-      "2026-12-10",
+      "2026-12-15",
     );
     await snap("preview-done");
     await inCard(page, "다음").click();
 
     await at(6, "차이를 보고 ‘B안 채택’을 누르세요");
-    await expect(card(page)).toContainText("0건에서 1건으로 늘어납니다");
-    await expect(page.getByRole("row", { name: /기한 경과/ })).toHaveText(
-      "기한 경과01+1",
+    // B must be better than A in the table, and the card must say the same.
+    const row = async (name: string) =>
+      (
+        await page
+          .getByRole("row", { name })
+          .getByRole("cell")
+          .allTextContents()
+      )
+        .slice(1, 3)
+        .map(Number);
+    expect(await row("고위험")).toEqual([0, 0]);
+    expect(await row("기한 경과")).toEqual([1, 0]);
+    expect(await row("보고 가능")).toEqual([1, 2]);
+    await expect(card(page)).toContainText(
+      "마감이 지난 업무(기한 경과)가 1건에서 0건으로 줄고, 보고할 수 있는 업무(보고 가능)는 1건에서 2건으로 늘어납니다.",
+    );
+    await expect(page.getByLabel("채택 사유")).toHaveValue(
+      "편집팀과 협의해 마감일 조정",
     );
     await act("adopt");
     await expect(page).toHaveURL(routes[3]);
 
     await at(7, "표시된 업무 이름을 누르세요");
+    await expect(page.locator(".paper").first()).toContainText(
+      "[T-002] 자료집 교정 · 편집팀 · 기한 2026-12-15",
+    );
     await act("source");
     await at(7, "표시된 확인란을 선택하세요");
     await act("check");
@@ -176,7 +194,7 @@ for (const size of sizes) {
     await expect(page.locator(".stats strong")).toHaveText([
       "2",
       "1",
-      "1",
+      "0",
       "1",
     ]);
     await expect(card(page)).toHaveCount(0);
@@ -305,7 +323,7 @@ test("이전 explains earlier steps without undoing, and replay keeps old work",
   await inCard(page, "이전").click();
   await expect(page).toHaveURL(routes[0]);
   await expect(card(page)).toContainText("3 / 8");
-  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "0", "1"]);
+  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "1", "1"]);
   await page.reload();
   await expect(card(page)).toContainText("3 / 8");
   await inCard(page, "다음").click();
@@ -323,12 +341,12 @@ test("이전 explains earlier steps without undoing, and replay keeps old work",
   await inCard(page, "건너뛰기").click();
   await expect(card(page)).toHaveCount(0);
   await page.getByLabel("작업 사례").selectOption("education");
-  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "0", "1"]);
+  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "1", "1"]);
   await expect(card(page)).toContainText("5 / 8");
   await page.locator("h1").click();
   await page.keyboard.press("Escape");
   await expect(card(page)).toHaveCount(0);
-  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "0", "1"]);
+  await expect(page.locator(".stats strong")).toHaveText(["2", "1", "1", "1"]);
 });
 
 test("leaving the script always shows a way back", async ({ page }) => {

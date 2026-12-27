@@ -59,24 +59,31 @@ const day = (iso: string) => {
   return m && d ? m + "월 " + d + "일" : "날짜 없음";
 };
 const quote = (s: string) => "‘" + s + "’";
+// Korean "with" depends on whether the name ends in a consonant.
+const withName = (s: string) => {
+  const code = s.trim().charCodeAt(s.trim().length - 1) - 0xac00;
+  const open = code >= 0 && code < 11172 && code % 28 === 0;
+  return s.trim() + (open ? "와" : "과");
+};
 const base = day(TODAY);
 const late: [string, string] = [
   "기한 경과",
   "마감일이 기준일(" + base + ")보다 앞인데 아직 끝나지 않은 업무",
 ];
 
-// The task the comparison steps talk about.
+// The task the comparison steps talk about: an overdue one shows the most.
 export function subject(c: Case): Item | undefined {
   const open = c.tasks.filter((t) => t.state !== "completed");
   return (
     c.tasks.find((t) => t.id === c.selectedId) ??
-    open.find((t) => t.id === "T-002") ??
+    open.find((t) => t.dueDate < TODAY) ??
     open[0] ??
     c.tasks[0]
   );
 }
+const AGREED = "2026-12-15";
 export const sampleDate = (t: Item) =>
-  t.dueDate === "2026-12-10" ? "2026-12-15" : "2026-12-10";
+  t.dueDate === AGREED ? "2026-12-17" : AGREED;
 
 export function previewChange(c: Case): Case {
   const target = subject(c);
@@ -85,12 +92,44 @@ export function previewChange(c: Case): Case {
   return {
     ...c,
     selectedId: target.id,
-    reason: target.title + " 기한 정정",
+    reason: withName(target.owner) + " 협의해 마감일 조정",
     draft: {
       base: c.version,
       a: c.tasks,
       b: c.tasks.map((t) => (t.id === target.id ? { ...t, dueDate } : t)),
     },
+  };
+}
+
+// Compare the same three figures the table shows, and describe only real changes.
+export function compareEffect(before: Item[], after: Item[]) {
+  const a = evaluate(before).metrics;
+  const b = evaluate(after).metrics;
+  const rows = [
+    { name: "마감이 지난 업무(기한 경과)", key: "delayed", good: -1 },
+    { name: "보고할 수 있는 업무(보고 가능)", key: "reportReady", good: 1 },
+    { name: "위험도가 높은 업무(고위험)", key: "highRisk", good: -1 },
+  ] as const;
+  const moved = rows.filter((r) => a[r.key] !== b[r.key]);
+  const text = moved
+    .map((r, i) => {
+      const up = b[r.key] > a[r.key];
+      const last = i === moved.length - 1;
+      return (
+        r.name +
+        (i ? "는 " : "가 ") +
+        a[r.key] +
+        "건에서 " +
+        b[r.key] +
+        "건으로 " +
+        (last ? (up ? "늘어납니다." : "줄어듭니다.") : up ? "늘고, " : "줄고, ")
+      );
+    })
+    .join("");
+  const worse = moved.some((r) => (b[r.key] - a[r.key]) * r.good < 0);
+  return {
+    text: text ? "B를 고르면 " + text : "B를 골라도 표의 숫자는 그대로입니다.",
+    worse,
   };
 }
 
@@ -287,12 +326,16 @@ export function guideView(c: Case, page: number, opened = false): GuideView {
       const t = subject(c)!;
       return make(
         "아래 ‘기한 변경안 보기’를 누르세요",
-        quote(t.title) +
-          "의 마감일이 " +
+        (t.state !== "completed" && t.dueDate < TODAY ? "마감이 지난 " : "") +
+          quote(t.title) +
+          "의 마감일을 " +
+          withName(t.owner) +
+          " 협의해 " +
           day(t.dueDate) +
           "에서 " +
           day(sampleDate(t)) +
-          "로 바뀐다고 해 봅시다. 실제로 바꾸기 전에 영향을 먼저 볼 수 있습니다.",
+          (sampleDate(t) > t.dueDate ? "로 미룬다고" : "로 앞당긴다고") +
+          " 해 봅시다. 실제로 바꾸기 전에 영향을 먼저 볼 수 있습니다.",
         {
           target: "due",
           look: true,
@@ -324,35 +367,19 @@ export function guideView(c: Case, page: number, opened = false): GuideView {
       if (!c.reason?.trim())
         return make(
           "‘채택 사유’에 바꾸는 이유를 적으세요",
-          "예를 들어 ‘마감일 정정’이라고 적으면 됩니다. 이유를 적어야 결정 버튼이 켜집니다.",
+          "예를 들어 ‘담당 팀과 협의함’이라고 적으면 됩니다. 이유를 적어야 결정 버튼이 켜집니다.",
           { target: "reason" },
         );
-      const a = evaluate(draft.a).metrics.delayed;
-      const b = evaluate(draft.b).metrics.delayed;
-      const effect =
-        b > a
-          ? "B는 마감일이 기준일(" +
-            base +
-            ")보다 앞이라 ‘기한 경과’, 즉 마감이 지난 업무가 " +
-            a +
-            "건에서 " +
-            b +
-            "건으로 늘어납니다."
-          : b < a
-            ? "B를 고르면 ‘기한 경과’, 즉 마감이 지난 업무가 " +
-              a +
-              "건에서 " +
-              b +
-              "건으로 줄어듭니다."
-            : "B를 골라도 ‘기한 경과’, 즉 마감이 지난 업무 수는 " +
-              a +
-              "건 그대로입니다.";
+      const effect = compareEffect(draft.a, draft.b);
       return make(
-        "차이를 보고 ‘B안 채택’을 누르세요",
-        "A는 지금 그대로, B는 바꾼 뒤입니다. " + effect,
+        effect.worse
+          ? "차이를 보고 ‘A안 채택’을 누르세요"
+          : "차이를 보고 ‘B안 채택’을 누르세요",
+        "A는 지금 그대로, B는 바꾼 뒤입니다. " + effect.text,
         {
-          target: "adopt",
+          target: effect.worse ? "keep-current" : "adopt",
           terms: [
+            late,
             ["보고 가능", "지금 진행할 수 있거나 이미 끝난 업무의 수"],
             ["고위험", "위험도를 ‘높음’으로 정한, 아직 끝나지 않은 업무"],
             ["대표 병목", "뒤에 이어질 업무를 가장 많이 막고 있는 업무"],
@@ -394,7 +421,18 @@ export function guideView(c: Case, page: number, opened = false): GuideView {
       return make(
         "표시된 확인란을 선택하세요",
         "사람이 메모와 보고서를 직접 비교했다는 표시입니다. 선택해야 보고서를 보관할 수 있습니다.",
-        { target: "check" },
+        {
+          target: "check",
+          terms:
+            c.decisions[0]?.choice === "B"
+              ? [
+                  [
+                    "메모와 마감일이 다른 업무",
+                    "‘과업상황’에서 B안으로 바꾼 내용입니다. 보고서에는 바꾼 마감일이 적힙니다.",
+                  ],
+                ]
+              : [],
+        },
       );
     }
     case "keep":
