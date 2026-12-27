@@ -1,24 +1,24 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BookOpenText,
+  CircleHelp,
   ClipboardCheck,
   Files,
   FolderOpen,
   Layers,
   ListChecks,
   Plus,
-  Play,
   Settings2,
   X,
 } from "lucide-react";
 import { newCase, evaluate, TODAY, type Case } from "@/lib/demo/meeting-flow";
 import { readTab, writeTab } from "@/lib/demo/tab-storage";
 import { Memo, Actions, Compare, Report } from "./Stages";
-import { DemoIntro, DemoGuide } from "./DemoIntro";
+import { DemoIntro, DemoGuide, DemoRecap } from "./DemoIntro";
 import "./flow.css";
 
 const routes = [
@@ -45,16 +45,36 @@ const routes = [
 ];
 const icons = [BookOpenText, ListChecks, Layers, Files];
 const key = "meeting-cases-1";
+// Bump the number to show the tutorial once more after a major rewrite.
+const seenKey = "node:demo:guide-seen:1";
 const initial = {
   active: "education",
   cases: [newCase("education", "교육 준비 회의", true)],
 };
 export type Props = {
   c: Case;
-  save: (next: Case, msg?: string) => void;
+  save: (next: Case, msg?: string) => boolean;
   notify: (msg: string) => void;
   go: (i: number) => void;
 };
+// Open by itself once per browser, on whichever of the four pages comes first.
+function firstVisit() {
+  try {
+    if (localStorage.getItem(seenKey)) return false;
+    localStorage.setItem(seenKey, "1");
+    return true;
+  } catch {
+    // Nothing can be remembered, so only a fresh entry from outside counts.
+    const nav = performance.getEntriesByType("navigation")[0] as
+      PerformanceNavigationTiming | undefined;
+    if (nav?.type === "back_forward" || nav?.type === "reload") return false;
+    const from = document.referrer ? new URL(document.referrer) : null;
+    return (
+      from?.origin !== location.origin ||
+      !routes.some(([, path]) => path === from.pathname)
+    );
+  }
+}
 export function FlowShell({
   step,
   children,
@@ -68,24 +88,9 @@ export function FlowShell({
 }
 function Workspace({ step }: { step: number }) {
   const [store, setStore] = useState(initial);
-  const [intro, setIntro] = useState(() => {
-    if (step !== 0 || typeof document === "undefined") return false;
-    // Opening the link is an entry. Reloading a draft or returning from another stage is not.
-    const nav = performance.getEntriesByType("navigation")[0] as
-      | PerformanceNavigationTiming
-      | undefined;
-    if (
-      nav?.type === "back_forward" ||
-      (nav?.type === "reload" && readTab(key, null))
-    )
-      return false;
-    const from = document.referrer ? new URL(document.referrer) : null;
-    return (
-      !from ||
-      from.origin !== location.origin ||
-      !routes.some(([, path]) => path === from.pathname)
-    );
-  });
+  const [intro, setIntro] = useState(false);
+  const [recap, setRecap] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
   const [message, notify] = useState("");
   const [settings, setSettings] = useState(false);
@@ -95,6 +100,7 @@ function Workspace({ step }: { step: number }) {
       const saved = readTab(key, initial);
       setStore(saved?.cases?.length ? saved : initial);
       setReady(true);
+      if (firstVisit()) setIntro(true);
     };
     load();
     window.addEventListener("pageshow", load);
@@ -124,6 +130,15 @@ function Workspace({ step }: { step: number }) {
     if (!failed) location.assign(routes[i][1]);
   };
   const props = { c, save, go, notify };
+  const focusTrigger = () =>
+    requestAnimationFrame(() => trigger.current?.focus());
+  const endGuide = () => {
+    save(
+      { ...c, guided: false },
+      "안내를 닫았습니다. 위쪽 ‘사용법’을 누르면 처음부터 다시 볼 수 있습니다.",
+    );
+    focusTrigger();
+  };
   const [heading, path, description] = routes[step];
   const startDemo = () => {
     const fresh = store === initial;
@@ -133,12 +148,14 @@ function Workspace({ step }: { step: number }) {
     const item = {
       ...newCase(fresh ? "education" : crypto.randomUUID(), name, true),
       guided: true,
+      guideStep: "memo",
     };
     const next = {
       active: item.id,
       cases: fresh ? [item] : [item, ...store.cases],
     };
     setIntro(false);
+    setRecap(false);
     setSettings(false);
     if (commit(next) && step !== 0) go(0);
     else window.scrollTo(0, 0);
@@ -164,12 +181,28 @@ function Workspace({ step }: { step: number }) {
   ];
   const Stage = [Memo, Actions, Compare, Report][step];
   return (
-    <div className={c.guided ? "flow guided" : "flow"}>
+    <div lang="ko" className={c.guided ? "flow guided" : "flow"}>
       {ready && intro && (
         <DemoIntro
           returning={store !== initial}
           start={startDemo}
-          dismiss={() => setIntro(false)}
+          dismiss={() => {
+            setIntro(false);
+            if (!c.guided) focusTrigger();
+          }}
+        />
+      )}
+      {recap && (
+        <DemoRecap
+          replay={startDemo}
+          use={() => {
+            setRecap(false);
+            go(0);
+          }}
+          close={() => {
+            setRecap(false);
+            focusTrigger();
+          }}
         />
       )}
       <header>
@@ -178,14 +211,15 @@ function Workspace({ step }: { step: number }) {
             <ClipboardCheck size={25} />
             업무지원
             <button
+              ref={trigger}
               type="button"
               className="intro-trigger"
               aria-haspopup="dialog"
               disabled={!ready || failed}
               onClick={() => setIntro(true)}
             >
-              <Play size={12} fill="currentColor" />
-              통합 시연
+              <CircleHelp size={14} />
+              사용법
             </button>
           </div>
           <nav aria-label="업무 단계">
@@ -316,7 +350,20 @@ function Workspace({ step }: { step: number }) {
           <p>사례를 불러오고 있습니다.</p>
         ) : (
           <>
-            {c.guided && <DemoGuide step={step} {...props} />}
+            {c.guided && !intro && (
+              <DemoGuide
+                key={"guide-" + c.id}
+                step={step}
+                {...props}
+                failed={failed}
+                restart={startDemo}
+                exit={endGuide}
+                finish={() => {
+                  save({ ...c, guided: false });
+                  setRecap(true);
+                }}
+              />
+            )}
             <section className="stats" aria-label="통합 현황">
               {["등록 업무", "완료", "기한 경과", "검토 후보"].map(
                 (text, i) => (

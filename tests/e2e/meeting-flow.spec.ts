@@ -45,7 +45,7 @@ for (const width of [1440, 390]) {
       await capture(page, "memo", width);
       await button(/선택 항목 등록/).focus();
       await page.keyboard.press("Enter");
-      await stats(["2", "0", "1", "1"]);
+      await stats(["2", "0", "2", "1"]);
       await expect(button(/선택 항목 등록/)).toBeDisabled();
       const separate = await browser.newPage();
       await separate.goto(baseURL + "/after-action-demo");
@@ -58,14 +58,14 @@ for (const width of [1440, 390]) {
       await separate.close();
       await step("사후조치");
       await page.reload();
-      await stats(["2", "0", "1", "1"]);
+      await stats(["2", "0", "2", "1"]);
       await button("완료 처리").first().click();
-      await stats(["2", "1", "0", "1"]);
+      await stats(["2", "1", "1", "1"]);
       await page.locator("article summary").first().click();
       await capture(page, "action", width);
       await step("과업상황");
       await page.getByLabel("비교할 업무").selectOption("T-002");
-      await page.getByLabel("기한", { exact: true }).fill("2026-12-10");
+      await page.getByLabel("기한", { exact: true }).fill("2026-12-15");
       await page.getByLabel("채택 사유").fill("교정 마감일 정정");
       await page.reload();
       await expect(page.getByLabel("채택 사유")).toHaveValue(
@@ -73,10 +73,10 @@ for (const width of [1440, 390]) {
       );
       await capture(page, "compare", width);
       await step("행정문서");
-      await expect(page.locator(".paper").first()).toContainText("2026-12-15");
+      await expect(page.locator(".paper").first()).toContainText("2026-12-12");
       await page.goBack();
       await button("B안 채택").click();
-      await stats(["2", "1", "1", "1"]);
+      await stats(["2", "1", "0", "1"]);
       await expect(page.getByText("v2 · B안 채택")).toBeVisible();
       const save = async (name: string, file: string) => {
         const wait = page.waitForEvent("download", { timeout: 15000 });
@@ -89,7 +89,7 @@ for (const width of [1440, 390]) {
       await step("행정문서");
       const paper = page.locator(".paper").first();
       await expect(paper).toContainText("기간 중 완료 1건 · 기준일 미완료 1건");
-      await expect(paper).toContainText("2026-12-10");
+      await expect(paper).toContainText("2026-12-15");
       await expect(paper).not.toContainText("홍보물");
       await page.getByText("T-002 · 자료집 교정", { exact: true }).click();
       await expect(page.getByText(/원문　자료집 교정/)).toBeVisible();
@@ -116,7 +116,7 @@ for (const width of [1440, 390]) {
       await button("검토본 보관").click();
       await step("사후조치");
       await button("재개").click();
-      await stats(["2", "0", "2", "1"]);
+      await stats(["2", "0", "1", "1"]);
       await step("행정문서");
       await expect(paper).toContainText("기간 중 완료 0건 · 기준일 미완료 2건");
       await expect(button("HWPX")).toBeDisabled();
@@ -126,7 +126,7 @@ for (const width of [1440, 390]) {
       await step("과업상황");
       page.once("dialog", (d) => d.accept());
       await button("비교 복원").click();
-      await stats(["2", "0", "2", "1"]);
+      await stats(["2", "0", "1", "1"]);
       await expect(button("비교 취소")).toBeVisible();
       await button("비교 취소").click();
       expect(errors).toEqual([]);

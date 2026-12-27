@@ -515,44 +515,176 @@ html:has(.demo-intro[open]) {
   color: #657989;
   margin: 4px 0 0;
 }
-.flow .demo-guide .jump-candidates {
-  display: none;
+/* Actions stay in view while the text above scrolls on short screens. */
+.flow .demo-intro .intro-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 12px -8px 0;
+  padding: 8px 8px 10px;
+  background: #fff;
 }
-.flow .demo-guide {
-  background: #e7f5f1;
-  border: 1px solid #bddfd8;
-  border-radius: 12px;
-  padding: 13px 17px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+.flow .demo-intro mark {
+  background: none;
+  color: #a14a00;
+  font-weight: 700;
+}
+.flow .demo-intro ol.recap {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 11px;
+  padding: 16px 18px;
+  margin: 16px 0;
+}
+.flow .demo-intro .recap li {
+  flex-direction: row;
+  align-items: flex-start;
   gap: 10px;
-  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 400;
 }
-.flow .guide-copy {
-  flex: 1;
-  display: flex;
-  gap: 15px;
-  align-items: center;
+.flow .demo-intro .recap svg {
+  flex-shrink: 0;
 }
-.flow .guide-copy b {
-  color: var(--teal);
-  white-space: nowrap;
+.flow .demo-intro .recap b {
+  margin-right: 4px;
+}
+.flow .demo-intro .recap-next {
+  margin-bottom: 18px;
   font-size: 14px;
 }
-.flow .guide-copy p {
-  margin: 0;
-  color: #264857;
+.flow [data-guide-active] {
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 7px #e8710a;
 }
-.flow .demo-guide .end-guide {
+.flow [data-guide-active="look"] {
+  outline: 3px dashed #e8710a;
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.flow .guide-card .guide-act {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 5px #e8710a;
+}
+.flow.guided {
+  padding-bottom: var(--guide-space, 0);
+}
+.flow .guide-card {
+  position: fixed;
+  z-index: 20;
+  width: 348px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  background: #fff;
+  border: 2px solid #e8710a;
+  border-radius: 14px;
+  box-shadow: 0 12px 38px #0c263f40;
+}
+.flow .guide-card[data-docked] {
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-width: 560px;
+  margin: auto;
+}
+.flow .guide-top,
+.flow .guide-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.flow .guide-top b {
+  color: #a14a00;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.flow .guide-top progress {
+  flex: 1;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #f1e4d8;
+}
+.flow .guide-top progress::-webkit-progress-bar {
+  background: #f1e4d8;
+}
+.flow .guide-top progress::-webkit-progress-value {
+  background: #e8710a;
+}
+.flow .guide-top progress::-moz-progress-bar {
+  background: #e8710a;
+}
+.flow .guide-top .guide-exit {
   border: 0;
   background: transparent;
-  color: #385964;
+  color: #475f71;
   font-size: 13px;
+  padding: 4px 6px;
+  min-height: 32px;
 }
-.flow.guided #candidates .primary:enabled,
-.flow.guided article:first-of-type .line:last-child button:last-child:enabled {
-  box-shadow: 0 0 0 3px #98d7ca;
+.flow .guide-text:focus {
+  outline: none;
+}
+.flow .guide-text h2 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 6px 0 4px;
+}
+.flow .guide-text h2 svg {
+  display: inline;
+  vertical-align: -3px;
+  margin-right: 5px;
+  color: var(--teal);
+}
+.flow .guide-text p {
+  margin: 0;
+  font-size: 15px;
+  color: #2c475c;
+}
+.flow .guide-card .guide-warn {
+  margin: 8px 0 0;
+  color: #a5330f;
+}
+.flow .guide-terms {
+  margin: 8px 0 0;
+}
+.flow .guide-terms dl {
+  max-height: 24dvh;
+  overflow-y: auto;
+}
+.flow .guide-terms div {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #40596d;
+}
+.flow .guide-terms dt {
+  font-weight: 700;
+}
+.flow .guide-terms dd {
+  margin: 0;
+}
+.flow .guide-buttons {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.flow .guide-buttons .guide-next {
+  margin-left: auto;
+}
+/* Shown when the control scrolls away, and as a shortcut for keyboard users. */
+.flow .guide-card:not([data-away]) .guide-locate:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 @media (max-width: 680px) {
   .flow .intro-body {
@@ -568,37 +700,44 @@ html:has(.demo-intro[open]) {
     margin: 17px 0 19px;
     padding: 16px 0;
   }
-  .flow .demo-guide {
-    padding: 12px;
-    gap: 6px;
-  }
-  .flow .guide-copy {
-    flex-basis: 100%;
-    align-items: start;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .flow .demo-guide .end-guide {
-    margin-left: auto;
+  .flow .guide-card {
+    padding: 11px 14px 13px;
   }
   .flow.guided .hero p {
     display: none;
   }
 }
 
-@media (min-height: 570px) {
-  .flow .demo-guide {
-    position: sticky;
-    top: 6px;
-    z-index: 5;
-    box-shadow: 0 3px 10px #102a4110;
+@media (max-height: 520px) {
+  .flow .intro-body {
+    padding-bottom: 0;
   }
-  .flow.guided #candidates {
-    scroll-margin-top: 155px;
+  .flow .demo-intro .intro-actions {
+    display: flex;
+    gap: 8px;
+    border-top: 1px solid var(--line);
   }
-}
-@media (max-width: 900px) {
-  .flow .demo-guide .jump-candidates {
-    display: inline-flex;
+  .flow .demo-intro .intro-actions button {
+    flex: 1;
+    min-height: 42px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .flow.guided [data-guide="memo"] {
+    max-height: 160px;
+  }
+  .flow .guide-card[data-docked] {
+    max-width: 860px;
+    padding: 8px 14px 10px;
+  }
+  .flow .guide-card[data-docked] .guide-text h2 {
+    font-size: 15px;
+    margin: 0;
+  }
+  .flow .guide-card[data-docked] .guide-text p {
+    font-size: 13px;
+  }
+  .flow .guide-card[data-docked] .guide-buttons {
+    margin-top: 6px;
   }
 }

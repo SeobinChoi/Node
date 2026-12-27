@@ -5,7 +5,7 @@ import type { DemoTask } from "./ops-radar-types";
 export const TODAY = "2026-12-13";
 export const EXAMPLE = [
   "안내문 작성 | 교육팀 | 2026-12-11",
-  "자료집 교정 | 편집팀 | 2026-12-15",
+  "자료집 교정 | 편집팀 | 2026-12-12",
   "홍보물 추가 제작 검토 | 홍보팀 | 2026-12-17",
 ].join("\n");
 
@@ -77,6 +77,8 @@ export type Choice = {
 export type Draft = { base: number; a: Item[]; b: Item[] };
 export interface Case {
   guided?: boolean;
+  // Tutorial step being explained. Missing on cases saved before it existed.
+  guideStep?: string;
   id: string;
   name: string;
   memo: string;
@@ -219,6 +221,8 @@ export function adopt(c: Case, choice: Choice["choice"], reason: string): Case {
     decisions: [record, ...c.decisions].slice(0, 5),
   };
 }
+// Counts typed by hand cannot be traced to a task, so they block the review.
+export const hasTypedCounts = (note: string) => /\d+\s*(건|명|개|%|회)/.test(note);
 export const evaluate = (tasks: DemoTask[]) =>
   evaluateOpsRadar({ tasks, today: TODAY });
 export function weekEnd(monday: string) {
